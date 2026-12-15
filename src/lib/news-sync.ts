@@ -1,0 +1,455 @@
+import crypto from "node:crypto";
+import Parser from "rss-parser";
+import { getDb } from "./db";
+import { CATEGORY_FALLBACK_IMAGES, CATEGORY_IMAGE_POOLS } from "./constants";
+
+interface CustomRssItem {
+  title?: string;
+  link?: string;
+  guid?: string;
+  pubDate?: string;
+  isoDate?: string;
+  creator?: string;
+  author?: string;
+  content?: string;
+  contentSnippet?: string;
+  summary?: string;
+  "content:encoded"?: string;
+  "media:content"?: { $?: { url?: string } } | Array<{ $?: { url?: string } }>;
+  "media:thumbnail"?: { $?: { url?: string } } | Array<{ $?: { url?: string } }>;
+  enclosure?: { url?: string; type?: string };
+  source?: { _?: string; $?: { url?: string } } | string;
+}
+
+const parser = new Parser<Record<string, unknown>, CustomRssItem>({
+  timeout: 10000,
+  headers: {
+    "User-Agent": "TollyleafNewsroomBot/1.0 (+https://tollyleaf.com)",
+    Accept: "application/rss+xml, application/xml, text/xml, */*",
+  },
+  customFields: {
+    item: [
+      ["media:content", "media:content"],
+      ["media:thumbnail", "media:thumbnail"],
+      ["content:encoded", "content:encoded"],
+      ["source", "source"],
+    ],
+  },
+});
+
+let syncInProgress: Promise<SyncSummary> | null = null;
+let lastAutoSyncAttempt = 0;
+
+export interface SyncSummary {
+  totalSources: number;
+  syncedSources: number;
+  imported: number;
+  skipped: number;
+  errors: string[];
+  completedAt: string;
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function createSlug(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 72);
+  const suffix = crypto.randomBytes(3).toString("hex");
+  return `${base || "news-story"}-${suffix}`;
+}
+
+export function computeTitleHash(title: string): string {
+  const normalized = title
+    .toLowerCase()
+    .replace(/\s+-\s+[^-]+$/, "") // remove trailing "- Source Name" from Google News titles
+    .replace(/[^a-z0-9]/g, "");
+  return crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 24);
+}
+
+function extractImageUrl(item: CustomRssItem, fallbackCategory: string, seed = "0"): string {
+  if (item.enclosure?.url && (!item.enclosure.type || item.enclosure.type.startsWith("image"))) {
+    return item.enclosure.url;
+  }
+
+  const mediaContent = item["media:content"];
+  if (Array.isArray(mediaContent) && mediaContent[0]?.$?.url) {
+    return mediaContent[0].$.url;
+  } else if (!Array.isArray(mediaContent) && mediaContent?.$?.url) {
+    return mediaContent.$.url;
+  }
+
+  const mediaThumb = item["media:thumbnail"];
+  if (Array.isArray(mediaThumb) && mediaThumb[0]?.$?.url) {
+    return mediaThumb[0].$.url;
+  } else if (!Array.isArray(mediaThumb) && mediaThumb?.$?.url) {
+    return mediaThumb.$.url;
+  }
+
+  const html = item["content:encoded"] || item.content || item.summary || "";
+  const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  if (imgMatch && imgMatch[1] && !imgMatch[1].includes("googleusercontent.com/news")) {
+    return imgMatch[1];
+  }
+
+  const pool = CATEGORY_IMAGE_POOLS[fallbackCategory] || CATEGORY_IMAGE_POOLS.latest;
+  if (pool && pool.length > 0) {
+    const num = parseInt(seed.slice(0, 8), 16) || 0;
+    return pool[num % pool.length];
+  }
+
+  return CATEGORY_FALLBACK_IMAGES[fallbackCategory] || CATEGORY_FALLBACK_IMAGES.latest;
+}
+
+export function classifyCategory(title: string, summary: string, defaultCategory: string): string {
+  const text = `${title} ${summary}`.toLowerCase();
+
+  if (/\b(tollywood|telugu cinema|telugu film|mahesh babu|prabhas|allu arjun|jr ntr|ram charan|rajamouli|chiranjeevi|pawan kalyan|nani)\b/.test(text)) {
+    return "tollywood";
+  }
+  if (/\b(andhra pradesh|amaravati|visakhapatnam|vizag|vijayawada|tirupati|guntur|kurnool|nellore|rajahmundry|chandrababu|jagan|appsc)\b/.test(text)) {
+    return "andhra-pradesh";
+  }
+  if (/\b(telangana|hyderabad|secunderabad|warangal|karimnagar|nizamabad|khammam|revanth reddy|ktr|tspsc|charminar|hitec city)\b/.test(text)) {
+    return "telangana";
+  }
+  if (/\b(appsc|tspsc|upsc|ssc|neet|jee|eamcet|eapcet|scholarship|university|exam result|hall ticket|recruitment notification)\b/.test(text)) {
+    return "education";
+  }
+  if (/\b(cricket|ipl|bcci|kohli|rohit|bumrah|badminton|pv sindhu|tennis|football|fifa|olympics|test match)\b/.test(text)) {
+    return "sports";
+  }
+  if (/\b(artificial intelligence|openai|gemini|chatgpt|cybersecurity|software|semiconductor|apple|google|microsoft|startup|isro)\b/.test(text)) {
+    return "technology";
+  }
+  if (/\b(sensex|nifty|rbi|reserve bank|stock market|ipo|gdp|inflation|rupee|mutual fund|quarterly results)\b/.test(text)) {
+    return "business";
+  }
+
+  return defaultCategory;
+}
+
+function cleanGoogleNewsTitle(rawTitle: string): { title: string; extractedSource: string } {
+  const idx = rawTitle.lastIndexOf(" - ");
+  if (idx > 20) {
+    return {
+      title: rawTitle.slice(0, idx).trim(),
+      extractedSource: rawTitle.slice(idx + 3).trim(),
+    };
+  }
+  return { title: rawTitle.trim(), extractedSource: "" };
+}
+
+export function publishScheduledArticles(): number {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const result = db
+    .prepare(
+      `UPDATE articles
+       SET status = 'published', published_at = COALESCE(scheduled_at, ?), updated_at = ?
+       WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?`
+    )
+    .run(now, now, now);
+  return Number(result.changes || 0);
+}
+
+export async function syncAllNews(options?: { force?: boolean; sourceId?: number }): Promise<SyncSummary> {
+  const force = options?.force ?? false;
+  const nowMs = Date.now();
+
+  if (!force && syncInProgress) {
+    return syncInProgress;
+  }
+
+  // Throttle automatic background syncs to at most once every 3 minutes unless forced
+  if (!force && nowMs - lastAutoSyncAttempt < 3 * 60 * 1000) {
+    return {
+      totalSources: 0,
+      syncedSources: 0,
+      imported: 0,
+      skipped: 0,
+      errors: [],
+      completedAt: new Date().toISOString(),
+    };
+  }
+
+  lastAutoSyncAttempt = nowMs;
+
+  const runner = (async (): Promise<SyncSummary> => {
+    const db = getDb();
+    publishScheduledArticles();
+
+    const sources = options?.sourceId
+      ? (db.prepare("SELECT * FROM rss_sources WHERE id = ?").all(options.sourceId) as Array<{
+          id: number;
+          name: string;
+          url: string;
+          category_slug: string;
+          source_type: string;
+          sync_interval_minutes: number;
+          last_synced_at: string | null;
+        }>)
+      : (db.prepare("SELECT * FROM rss_sources WHERE is_active = 1").all() as Array<{
+          id: number;
+          name: string;
+          url: string;
+          category_slug: string;
+          source_type: string;
+          sync_interval_minutes: number;
+          last_synced_at: string | null;
+        }>);
+
+    let syncedSources = 0;
+    let totalImported = 0;
+    let totalSkipped = 0;
+    const errors: string[] = [];
+
+    const checkGuidStmt = db.prepare("SELECT id FROM articles WHERE external_guid = ?");
+    const checkHashStmt = db.prepare("SELECT id FROM articles WHERE title_hash = ?");
+    const insertArticleStmt = db.prepare(`
+      INSERT INTO articles (
+        slug, title, subtitle, summary, content, image_url, related_images, video_url,
+        category_slug, sub_category, author_id, author_name, source_name, source_url,
+        is_external, external_guid, title_hash, status, is_breaking, is_featured,
+        is_editors_pick, views, published_at, updated_at, created_at
+      ) VALUES (
+        ?, ?, '', ?, ?, ?, '[]', '',
+        ?, '', NULL, ?, ?, ?,
+        1, ?, ?, 'published', ?, 0,
+        0, 0, ?, ?, ?
+      )
+    `);
+    const updateSourceStmt = db.prepare(`
+      UPDATE rss_sources
+      SET last_synced_at = ?, last_status = ?, last_error = ?, articles_imported = articles_imported + ?
+      WHERE id = ?
+    `);
+    const insertLogStmt = db.prepare(`
+      INSERT INTO sync_logs (source_id, source_name, status, imported_count, skipped_count, message, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const syncOne = async (source: (typeof sources)[number]) => {
+      if (!force && source.last_synced_at) {
+        const elapsedMin = (Date.now() - new Date(source.last_synced_at).getTime()) / 60000;
+        if (elapsedMin < source.sync_interval_minutes) {
+          return;
+        }
+      }
+
+      const syncTime = new Date().toISOString();
+      let imported = 0;
+      let skipped = 0;
+
+      try {
+        const feed = await parser.parseURL(source.url);
+        const items = (feed.items || []).slice(0, 12);
+
+        for (const item of items) {
+          const rawTitle = item.title?.trim();
+          const link = item.link?.trim() || "";
+          if (!rawTitle || !link) {
+            skipped++;
+            continue;
+          }
+
+          const { title, extractedSource } = cleanGoogleNewsTitle(rawTitle);
+          const guid = item.guid?.trim() || link;
+          const titleHash = computeTitleHash(title);
+
+          if (checkGuidStmt.get(guid) || checkHashStmt.get(titleHash)) {
+            skipped++;
+            continue;
+          }
+
+          const rawSummary = stripHtml(
+            item.contentSnippet || item.summary || item.content || item["content:encoded"] || ""
+          );
+          const summary =
+            rawSummary.length > 260
+              ? `${rawSummary.slice(0, 257).trim()}...`
+              : rawSummary || `${title} — Read the full report and verified updates on Tollyleaf.`;
+
+          const categorySlug = classifyCategory(title, summary, source.category_slug);
+          const imageUrl = extractImageUrl(item, categorySlug, titleHash);
+
+          const sourceLabel =
+            (typeof item.source === "object" ? item.source?._ : item.source) ||
+            extractedSource ||
+            feed.title?.replace(/\s*-\s*Google News$/i, "").trim() ||
+            source.name;
+
+          const pubDate = item.isoDate || item.pubDate;
+          const publishedAt = pubDate && !Number.isNaN(Date.parse(pubDate))
+            ? new Date(pubDate).toISOString()
+            : syncTime;
+
+          // Only mark very recent (< 3 hours) breaking-feed items as breaking if desired, never fabricate
+          const ageHours = (Date.now() - new Date(publishedAt).getTime()) / 3600000;
+          const isBreaking = source.sync_interval_minutes <= 5 && ageHours <= 3 ? 1 : 0;
+
+          const contentParagraphs = [
+            summary,
+            `This story was aggregated from ${sourceLabel} via Tollyleaf's automated newsroom syndication desk. All original reporting credits, timestamps, and editorial rights belong to ${sourceLabel}.`,
+            `Use the verified source link below to read the complete original dispatch from ${sourceLabel}.`,
+          ].join("\n\n");
+
+          insertArticleStmt.run(
+            createSlug(title),
+            title,
+            summary,
+            contentParagraphs,
+            imageUrl,
+            categorySlug,
+            item.creator || item.author || `${sourceLabel} Desk`,
+            sourceLabel,
+            link,
+            guid,
+            titleHash,
+            isBreaking,
+            publishedAt,
+            syncTime,
+            syncTime
+          );
+          imported++;
+        }
+
+        syncedSources++;
+        totalImported += imported;
+        totalSkipped += skipped;
+        updateSourceStmt.run(syncTime, "success", "", imported, source.id);
+        insertLogStmt.run(
+          source.id,
+          source.name,
+          "success",
+          imported,
+          skipped,
+          `Imported ${imported} new stories, skipped ${skipped} duplicates.`,
+          syncTime
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to fetch RSS feed";
+        errors.push(`${source.name}: ${message}`);
+        updateSourceStmt.run(syncTime, "error", message.slice(0, 300), 0, source.id);
+        insertLogStmt.run(source.id, source.name, "error", 0, 0, message.slice(0, 300), syncTime);
+      }
+    };
+
+    // Process feeds in batches of 5 for fast, respectful concurrency
+    for (let i = 0; i < sources.length; i += 5) {
+      await Promise.all(sources.slice(i, i + 5).map(syncOne));
+    }
+
+    // Optional NewsData.io integration if server-side API key is configured
+    if (process.env.NEWSDATA_API_KEY && !options?.sourceId) {
+      try {
+        const res = await fetch(
+          `https://newsdata.io/api/1/latest?apikey=${encodeURIComponent(process.env.NEWSDATA_API_KEY)}&country=in&language=en`,
+          { signal: AbortSignal.timeout(8000) }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{
+              article_id?: string;
+              title?: string;
+              link?: string;
+              description?: string;
+              image_url?: string;
+              pubDate?: string;
+              source_name?: string;
+              creator?: string[];
+              category?: string[];
+            }>;
+          };
+          let apiImported = 0;
+          const nowIso = new Date().toISOString();
+          for (const item of data.results || []) {
+            if (!item.title || !item.link) continue;
+            const guid = item.article_id || item.link;
+            const titleHash = computeTitleHash(item.title);
+            if (checkGuidStmt.get(guid) || checkHashStmt.get(titleHash)) continue;
+            const cat = classifyCategory(item.title, item.description || "", "india");
+            const summary = (item.description || item.title).slice(0, 260);
+            const pub = item.pubDate && !Number.isNaN(Date.parse(item.pubDate))
+              ? new Date(item.pubDate).toISOString()
+              : nowIso;
+            insertArticleStmt.run(
+              createSlug(item.title),
+              item.title,
+              summary,
+              `${summary}\n\nSource: ${item.source_name || "NewsData"}`,
+              item.image_url || CATEGORY_FALLBACK_IMAGES[cat] || CATEGORY_FALLBACK_IMAGES.india,
+              cat,
+              item.creator?.[0] || item.source_name || "News Desk",
+              item.source_name || "NewsData",
+              item.link,
+              guid,
+              titleHash,
+              0,
+              pub,
+              nowIso,
+              nowIso
+            );
+            apiImported++;
+          }
+          totalImported += apiImported;
+          insertLogStmt.run(null, "NewsData.io API", "success", apiImported, 0, `Imported ${apiImported} stories.`, nowIso);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "NewsData API error";
+        errors.push(`NewsData.io: ${msg}`);
+      }
+    }
+
+    return {
+      totalSources: sources.length,
+      syncedSources,
+      imported: totalImported,
+      skipped: totalSkipped,
+      errors,
+      completedAt: new Date().toISOString(),
+    };
+  })();
+
+  if (!force) {
+    syncInProgress = runner;
+  }
+
+  try {
+    return await runner;
+  } finally {
+    if (syncInProgress === runner) {
+      syncInProgress = null;
+    }
+  }
+}
+
+export async function ensureInitialNewsSync(): Promise<void> {
+  const db = getDb();
+  const count = db.prepare("SELECT COUNT(*) as cnt FROM articles WHERE status = 'published'").get() as {
+    cnt: number;
+  };
+  if (count.cnt === 0) {
+    await syncAllNews({ force: true });
+  } else {
+    // Non-blocking background refresh if stale
+    void syncAllNews({ force: false });
+  }
+}
