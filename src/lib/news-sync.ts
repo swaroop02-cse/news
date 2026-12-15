@@ -86,15 +86,95 @@ export function computeTitleHash(title: string): string {
   return crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 24);
 }
 
+const TOPIC_PHOTO_RULES: Array<[RegExp, string[]]> = [
+  [
+    /\b(police|crime|fired|shooting|arrest|court|supreme court|high court|fir|jail|murder|gang)\b/i,
+    [
+      "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1505664194779-8beaceb93744?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1453945619913-79ec89a82c51?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(cricket|ipl|bcci|kohli|rohit|bumrah|match|wicket|stadium)\b/i,
+    [
+      "https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(flight|aviation|airport|plane|airline|train|railway|metro|highway|bridge|port)\b/i,
+    [
+      "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(mine|coal|explosion|fire|disaster|rescue|flood|cyclone|rain|weather)\b/i,
+    [
+      "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1527482797697-8795b05a13fe?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(trump|g20|summit|minister|parliament|cabinet|election|president|diplomacy|defence|pact|treaty)\b/i,
+    [
+      "https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1575320181282-9afab399332c?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1555848962-6e79363ec58f?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(movie|film|cinema|tollywood|actor|actress|trailer|box office|music|song|hero)\b/i,
+    [
+      "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(ai|artificial intelligence|tech|software|cyber|google|apple|microsoft|startup|chip|space|isro)\b/i,
+    [
+      "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+  [
+    /\b(stock|market|sensex|nifty|rbi|bank|rupee|crore|billion|economy|ipo|gdp|energy|solar)\b/i,
+    [
+      "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1000&q=80",
+    ],
+  ],
+];
+
 function pickLeastUsedImage(
   db: ReturnType<typeof getDb>,
   category: string,
   title: string,
   seed: string
 ): string {
+  const topicMatches: string[] = [];
+  for (const [rx, urls] of TOPIC_PHOTO_RULES) {
+    if (rx.test(title)) {
+      topicMatches.push(...urls);
+    }
+  }
+
   const categoryPool = CATEGORY_IMAGE_POOLS[category] || [];
   const allPool = Array.from(
-    new Set([...categoryPool, ...Object.values(CATEGORY_IMAGE_POOLS).flat()])
+    new Set([
+      ...topicMatches,
+      ...categoryPool,
+      ...Object.values(CATEGORY_IMAGE_POOLS).flat(),
+    ])
   );
 
   if (allPool.length === 0) {
@@ -106,19 +186,23 @@ function pickLeastUsedImage(
     .prepare("SELECT image_url, COUNT(*) as cnt FROM articles GROUP BY image_url")
     .all() as Array<{ image_url: string; cnt: number }>;
   for (const r of rows) {
-    counts.set(r.image_url, r.cnt);
+    const base = r.image_url.split("&sig=")[0];
+    counts.set(base, (counts.get(base) || 0) + r.cnt);
   }
 
-  // Prefer unused image from categoryPool first, then allPool
-  const ordered = [...categoryPool, ...allPool.filter((u) => !categoryPool.includes(u))];
-  for (const url of ordered) {
-    if ((counts.get(url) || 0) === 0) {
-      return url;
+  // Pick the least-used photo from topicMatches -> categoryPool -> allPool
+  let bestUrl = allPool[0];
+  let bestCount = Infinity;
+  for (const url of allPool) {
+    const c = counts.get(url) || 0;
+    if (c < bestCount) {
+      bestCount = c;
+      bestUrl = url;
     }
+    if (c === 0) break;
   }
 
-  // All curated photos are already used once — generate a unique editorial SVG card
-  return `/api/placeholder/${category}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
+  return `${bestUrl}&sig=${encodeURIComponent(seed.slice(0, 8))}`;
 }
 
 function extractImageUrl(
