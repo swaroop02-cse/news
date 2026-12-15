@@ -170,7 +170,12 @@ function initializeSchema(db: DatabaseSync) {
     ["country", "TEXT DEFAULT 'India'"],
     ["state", "TEXT DEFAULT ''"],
     ["district", "TEXT DEFAULT ''"],
+    ["region", "TEXT DEFAULT ''"],
+    ["image_id", "TEXT DEFAULT ''"],
+    ["image_description", "TEXT DEFAULT ''"],
     ["image_credit", "TEXT DEFAULT ''"],
+    ["tags", "TEXT DEFAULT '[]'"],
+    ["related_article_ids", "TEXT DEFAULT '[]'"],
     ["key_facts", "TEXT DEFAULT '[]'"],
     ["background", "TEXT DEFAULT ''"],
     ["timeline", "TEXT DEFAULT '[]'"],
@@ -186,6 +191,18 @@ function initializeSchema(db: DatabaseSync) {
       db.exec(`ALTER TABLE articles ADD COLUMN ${col} ${def};`);
     }
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS article_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      image_id TEXT NOT NULL UNIQUE,
+      image_url TEXT NOT NULL UNIQUE,
+      article_id INTEGER,
+      description TEXT DEFAULT '',
+      attribution TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `);
 }
 
 function seedDefaults(db: DatabaseSync) {

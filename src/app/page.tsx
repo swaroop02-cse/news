@@ -130,9 +130,20 @@ export default async function HomePage() {
         <div>
           <SectionHeader
             title="Andhra Pradesh"
-            href="/category/andhra-pradesh"
+            href="/andhra-pradesh"
             subtitle="Amaravati, Visakhapatnam, governance, districts & infrastructure"
           />
+          <div className="flex flex-wrap gap-1.5 mb-4">
+            {["Amaravati", "Visakhapatnam", "Vijayawada", "Guntur", "Tirupati", "Nellore", "Kurnool", "Kadapa"].map((city) => (
+              <Link
+                key={city}
+                href={`/search?q=${encodeURIComponent(city)}&category=andhra-pradesh`}
+                className="px-2 py-0.5 rounded-xs bg-surface border border-border text-[11px] font-semibold text-foreground hover:border-brand hover:text-brand transition-colors"
+              >
+                {city}
+              </Link>
+            ))}
+          </div>
           {apNews.length > 0 ? (
             <div className="space-y-4">
               <ArticleCard article={apNews[0]} variant="standard" />
@@ -150,9 +161,20 @@ export default async function HomePage() {
         <div>
           <SectionHeader
             title="Telangana"
-            href="/category/telangana"
+            href="/telangana"
             subtitle="Hyderabad developments, state policy, economy & districts"
           />
+          <div className="flex flex-wrap gap-1.5 mb-4">
+            {["Hyderabad", "Warangal", "Karimnagar", "Nizamabad", "Khammam"].map((city) => (
+              <Link
+                key={city}
+                href={`/search?q=${encodeURIComponent(city)}&category=telangana`}
+                className="px-2 py-0.5 rounded-xs bg-surface border border-border text-[11px] font-semibold text-foreground hover:border-brand hover:text-brand transition-colors"
+              >
+                {city}
+              </Link>
+            ))}
+          </div>
           {telanganaNews.length > 0 ? (
             <div className="space-y-4">
               <ArticleCard article={telanganaNews[0]} variant="standard" />

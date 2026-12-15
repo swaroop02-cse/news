@@ -19,7 +19,7 @@ export function ArticleHeroImage({ src, fallback, alt }: ArticleHeroImageProps) 
       onError={() => {
         if (imgSrc !== fallback) setImgSrc(fallback);
       }}
-      className="w-full h-full object-cover"
+      className="w-full h-full object-cover object-[center_20%]"
     />
   );
 }

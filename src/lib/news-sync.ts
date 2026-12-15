@@ -4,6 +4,12 @@ import { getDb } from "./db";
 import { CATEGORY_FALLBACK_IMAGES, CATEGORY_IMAGE_POOLS } from "./constants";
 import { extractFullArticleFromUrl } from "./article-extractor";
 import { buildStructuredTollyleafArticle } from "./article-pipeline";
+import {
+  computeImageId,
+  findStrictEntityImage,
+  isImageAlreadyUsed,
+  registerArticleImage,
+} from "./image-registry";
 
 interface CustomRssItem {
   title?: string;
@@ -264,13 +270,7 @@ function pickLeastUsedImage(
   return `${bestUrl}&sig=${encodeURIComponent(seed.slice(0, 8))}`;
 }
 
-function extractImageUrl(
-  item: CustomRssItem,
-  fallbackCategory: string,
-  db?: ReturnType<typeof getDb>,
-  title = "",
-  seed = "0"
-): string {
+function extractRssImage(item: CustomRssItem): string | null {
   if (item.enclosure?.url && (!item.enclosure.type || item.enclosure.type.startsWith("image"))) {
     return item.enclosure.url;
   }
@@ -295,11 +295,7 @@ function extractImageUrl(
     return imgMatch[1];
   }
 
-  if (db) {
-    return pickLeastUsedImage(db, fallbackCategory, title, seed);
-  }
-
-  return `/api/placeholder/${fallbackCategory}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
+  return null;
 }
 
 export function classifyCategory(title: string, summary: string, defaultCategory: string): string {
@@ -420,14 +416,14 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
         category_slug, sub_category, author_id, author_name, source_name, source_url,
         is_external, external_guid, title_hash, status, is_breaking, is_featured,
         is_editors_pick, views, published_at, updated_at, created_at,
-        country, state, district, image_credit, key_facts, background,
+        country, state, district, image_id, image_description, image_credit, key_facts, background,
         timeline, official_statements, source_references, verification_status, content_rights
       ) VALUES (
         ?, ?, ?, ?, ?, ?, '[]', '',
         ?, '', NULL, ?, ?, ?,
         1, ?, ?, 'published', ?, 0,
         0, 0, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?
       )
     `);
@@ -530,29 +526,36 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
 
           const categorySlug = classifyCategory(title, summary, source.category_slug);
 
-          let imageUrl = extractImageUrl(item, categorySlug, undefined, title, titleHash);
-          if (imageUrl.startsWith("/api/placeholder/") && extracted.imageUrl) {
-            const imgUsed = db
-              .prepare("SELECT id FROM articles WHERE image_url = ? LIMIT 1")
-              .get(extracted.imageUrl);
-            if (!imgUsed) {
-              imageUrl = extracted.imageUrl;
-            }
-          }
-          if (imageUrl.startsWith("/api/placeholder/")) {
-            const usedRows = db
-              .prepare("SELECT image_url FROM articles")
-              .all() as Array<{ image_url: string }>;
-            const usedBase = new Set(usedRows.map((r) => r.image_url.split("?")[0].split("&sig=")[0]));
-            const wikiImg = await fetchUniqueWikiImage(title, categorySlug, usedBase);
-            imageUrl = wikiImg || pickLeastUsedImage(db, categorySlug, title, titleHash);
-          }
-
           const sourceLabel =
             (typeof item.source === "object" ? item.source?._ : item.source) ||
             extractedSource ||
             feed.title?.replace(/\s*-\s*Google News$/i, "").trim() ||
             source.name;
+
+          let imageUrl = "";
+          let imageId = "";
+          let imageDescription = title;
+          let imageCredit = sourceLabel;
+
+          const rssImg = extractRssImage(item);
+          if (rssImg && !isImageAlreadyUsed(db, rssImg)) {
+            imageUrl = rssImg;
+            imageId = computeImageId(rssImg);
+          } else if (extracted.imageUrl && !isImageAlreadyUsed(db, extracted.imageUrl)) {
+            imageUrl = extracted.imageUrl;
+            imageId = computeImageId(extracted.imageUrl);
+          } else {
+            const entityImg = await findStrictEntityImage(title, db);
+            if (entityImg) {
+              imageUrl = entityImg.imageUrl;
+              imageId = entityImg.imageId;
+              imageDescription = entityImg.description;
+              imageCredit = entityImg.attribution;
+            } else {
+              imageUrl = `/api/placeholder/${categorySlug}?v=${encodeURIComponent(titleHash)}&t=${encodeURIComponent(title.slice(0, 65))}`;
+              imageCredit = "TOLLYLEAF Editorial Desk";
+            }
+          }
 
           const pubDate = item.isoDate || item.pubDate;
           const publishedAt = pubDate && !Number.isNaN(Date.parse(pubDate))
@@ -573,7 +576,7 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             publishedAt,
           });
 
-          insertArticleStmt.run(
+          const insertRes = insertArticleStmt.run(
             createSlug(title),
             title,
             structured.subtitle,
@@ -593,7 +596,9 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             structured.country,
             structured.state,
             structured.district,
-            `Editorial / ${sourceLabel}`,
+            imageId,
+            imageDescription,
+            imageCredit,
             JSON.stringify(structured.keyFacts),
             structured.background,
             JSON.stringify(structured.timeline),
@@ -602,6 +607,14 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             structured.verificationStatus,
             structured.contentRights
           );
+          if (imageId) {
+            registerArticleImage(db, {
+              url: imageUrl,
+              articleId: Number(insertRes.lastInsertRowid),
+              description: imageDescription,
+              attribution: imageCredit,
+            });
+          }
           imported++;
         }
 
@@ -664,14 +677,29 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             const pub = item.pubDate && !Number.isNaN(Date.parse(item.pubDate))
               ? new Date(item.pubDate).toISOString()
               : nowIso;
+            const structured = buildStructuredTollyleafArticle({
+              title: item.title,
+              summary,
+              extractedParagraphs: [summary],
+              categorySlug: cat,
+              sourceName: item.source_name || "NewsData",
+              sourceUrl: item.link,
+              publishedAt: pub,
+            });
+            const imgUrl =
+              item.image_url && !isImageAlreadyUsed(db, item.image_url)
+                ? item.image_url
+                : `/api/placeholder/${cat}?v=${encodeURIComponent(titleHash)}&t=${encodeURIComponent(item.title.slice(0, 65))}`;
+            const imgId = imgUrl.startsWith("http") ? computeImageId(imgUrl) : "";
             insertArticleStmt.run(
               createSlug(item.title),
               item.title,
+              structured.subtitle,
               summary,
-              `${summary}\n\nSource: ${item.source_name || "NewsData"}`,
-              item.image_url || CATEGORY_FALLBACK_IMAGES[cat] || CATEGORY_FALLBACK_IMAGES.india,
+              structured.content,
+              imgUrl,
               cat,
-              item.creator?.[0] || item.source_name || "News Desk",
+              item.creator?.[0] || item.source_name || "TOLLYLEAF News Desk",
               item.source_name || "NewsData",
               item.link,
               guid,
@@ -679,7 +707,20 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
               0,
               pub,
               nowIso,
-              nowIso
+              nowIso,
+              structured.country,
+              structured.state,
+              structured.district,
+              imgId,
+              item.title,
+              item.source_name || "NewsData",
+              JSON.stringify(structured.keyFacts),
+              structured.background,
+              JSON.stringify(structured.timeline),
+              JSON.stringify(structured.officialStatements),
+              JSON.stringify(structured.sourceReferences),
+              structured.verificationStatus,
+              structured.contentRights
             );
             apiImported++;
           }

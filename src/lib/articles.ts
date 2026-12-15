@@ -38,7 +38,12 @@ export interface ArticleRecord {
   country?: string;
   state?: string;
   district?: string;
+  region?: string;
+  image_id?: string;
+  image_description?: string;
   image_credit?: string;
+  tags?: string;
+  related_article_ids?: string;
   key_facts?: string;
   background?: string;
   timeline?: string;

@@ -60,7 +60,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
             onError={() => {
               if (imgSrc !== fallback) setImgSrc(fallback);
             }}
-            className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300"
+            className="w-full h-full object-cover object-[center_20%] group-hover:scale-103 transition-transform duration-300"
           />
           {article.video_url && (
             <PlayCircle className="w-5 h-5 text-white absolute bottom-1 right-1 drop-shadow" />
@@ -109,7 +109,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
             onError={() => {
               if (imgSrc !== fallback) setImgSrc(fallback);
             }}
-            className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-500"
+            className="w-full h-full object-cover object-[center_20%] group-hover:scale-102 transition-transform duration-500"
           />
           {article.is_breaking === 1 && (
             <span className="absolute top-3 left-3 px-2.5 py-1 bg-[#b91c1c] text-white text-[11px] font-black uppercase tracking-wider rounded-xs">
@@ -170,7 +170,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
           onError={() => {
             if (imgSrc !== fallback) setImgSrc(fallback);
           }}
-          className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300"
+          className="w-full h-full object-cover object-[center_20%] group-hover:scale-103 transition-transform duration-300"
         />
         {article.video_url && (
           <PlayCircle className="w-8 h-8 text-white absolute bottom-2 right-2 drop-shadow" />
