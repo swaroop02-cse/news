@@ -84,7 +84,46 @@ export function computeTitleHash(title: string): string {
   return crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 24);
 }
 
-function extractImageUrl(item: CustomRssItem, fallbackCategory: string, seed = "0"): string {
+function pickLeastUsedImage(db: ReturnType<typeof getDb>, category: string): string {
+  const categoryPool = CATEGORY_IMAGE_POOLS[category] || [];
+  const allPool = Array.from(
+    new Set([...categoryPool, ...Object.values(CATEGORY_IMAGE_POOLS).flat()])
+  );
+
+  if (allPool.length === 0) {
+    return CATEGORY_FALLBACK_IMAGES[category] || CATEGORY_FALLBACK_IMAGES.latest;
+  }
+
+  const counts = new Map<string, number>();
+  const rows = db
+    .prepare("SELECT image_url, COUNT(*) as cnt FROM articles GROUP BY image_url")
+    .all() as Array<{ image_url: string; cnt: number }>;
+  for (const r of rows) {
+    counts.set(r.image_url, r.cnt);
+  }
+
+  // Prefer unused or least-used image from categoryPool first, then allPool
+  const ordered = [...categoryPool, ...allPool.filter((u) => !categoryPool.includes(u))];
+  let bestUrl = ordered[0];
+  let bestCount = Infinity;
+
+  for (const url of ordered) {
+    const c = counts.get(url) || 0;
+    if (c === 0) return url;
+    if (c < bestCount) {
+      bestCount = c;
+      bestUrl = url;
+    }
+  }
+
+  return bestUrl;
+}
+
+function extractImageUrl(
+  item: CustomRssItem,
+  fallbackCategory: string,
+  db?: ReturnType<typeof getDb>
+): string {
   if (item.enclosure?.url && (!item.enclosure.type || item.enclosure.type.startsWith("image"))) {
     return item.enclosure.url;
   }
@@ -109,10 +148,8 @@ function extractImageUrl(item: CustomRssItem, fallbackCategory: string, seed = "
     return imgMatch[1];
   }
 
-  const pool = CATEGORY_IMAGE_POOLS[fallbackCategory] || CATEGORY_IMAGE_POOLS.latest;
-  if (pool && pool.length > 0) {
-    const num = parseInt(seed.slice(0, 8), 16) || 0;
-    return pool[num % pool.length];
+  if (db) {
+    return pickLeastUsedImage(db, fallbackCategory);
   }
 
   return CATEGORY_FALLBACK_IMAGES[fallbackCategory] || CATEGORY_FALLBACK_IMAGES.latest;
@@ -288,7 +325,7 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
               : rawSummary || `${title} — Read the full report and verified updates on Tollyleaf.`;
 
           const categorySlug = classifyCategory(title, summary, source.category_slug);
-          const imageUrl = extractImageUrl(item, categorySlug, titleHash);
+          const imageUrl = extractImageUrl(item, categorySlug, db);
 
           const sourceLabel =
             (typeof item.source === "object" ? item.source?._ : item.source) ||
