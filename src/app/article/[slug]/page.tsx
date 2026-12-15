@@ -12,6 +12,7 @@ import { BRAND, CATEGORY_FALLBACK_IMAGES } from "@/lib/constants";
 import { formatFullDateTime, getCategoryName } from "@/lib/format";
 import { ArticleActions } from "@/components/ArticleActions";
 import { ArticleCard } from "@/components/ArticleCard";
+import { ArticleHeroImage } from "@/components/ArticleHeroImage";
 
 export const dynamic = "force-dynamic";
 
@@ -186,11 +187,10 @@ export default async function ArticlePage({
           {/* Featured Media */}
           <figure className="mb-6">
             <div className="aspect-16/9 w-full overflow-hidden rounded-xs bg-surface border border-border">
-              <img
+              <ArticleHeroImage
                 src={featuredImage}
+                fallback={`/api/placeholder/${article.category_slug}?v=${article.id}`}
                 alt={article.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
               />
             </div>
             <figcaption className="mt-2 text-xs text-muted">

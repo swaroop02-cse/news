@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Clock, PlayCircle } from "lucide-react";
 import type { ArticleRecord } from "@/lib/articles";
-import { CATEGORY_FALLBACK_IMAGES } from "@/lib/constants";
 import { formatRelativeTime, getCategoryName } from "@/lib/format";
 
 interface ArticleCardProps {
@@ -14,8 +13,7 @@ interface ArticleCardProps {
 }
 
 export function ArticleCard({ article, variant = "standard", rank }: ArticleCardProps) {
-  const fallback =
-    CATEGORY_FALLBACK_IMAGES[article.category_slug] || CATEGORY_FALLBACK_IMAGES.latest;
+  const fallback = `/api/placeholder/${article.category_slug}?v=${article.id}`;
   const [imgSrc, setImgSrc] = useState(article.image_url || fallback);
 
   const categoryLabel = getCategoryName(article.category_slug);
