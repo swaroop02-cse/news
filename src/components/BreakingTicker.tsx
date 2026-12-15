@@ -91,7 +91,7 @@ export function BreakingTicker({ initialItems, initialLastSyncedAt }: BreakingTi
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#62B82F] shrink-0" />
                     <span>{item.headline}</span>
-                    <span className="text-[11px] text-white/70">
+                    <span suppressHydrationWarning className="text-[11px] text-white/70">
                       ({formatRelativeTime(item.published_at)})
                     </span>
                   </Link>
@@ -106,7 +106,7 @@ export function BreakingTicker({ initialItems, initialLastSyncedAt }: BreakingTi
         </div>
 
         <div className="hidden md:flex items-center gap-2.5 shrink-0 text-[11px] text-white/85 pl-3 border-l border-white/20">
-          <span>
+          <span suppressHydrationWarning>
             Updated: {lastSyncedAt ? formatRelativeTime(lastSyncedAt) : "Pending"}
           </span>
           <button

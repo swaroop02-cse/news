@@ -38,7 +38,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
               {categoryLabel}
             </span>
             <span>•</span>
-            <span>{timeLabel}</span>
+            <span suppressHydrationWarning>{timeLabel}</span>
           </div>
         </div>
       </article>
@@ -82,7 +82,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
           </div>
           <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
             <Clock className="w-3 h-3" />
-            <span>{timeLabel}</span>
+            <span suppressHydrationWarning>{timeLabel}</span>
             {article.source_name && (
               <>
                 <span>•</span>
@@ -127,7 +127,9 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
                 {categoryLabel}
               </Link>
               <span className="text-muted">•</span>
-              <span className="text-muted font-medium normal-case">{timeLabel}</span>
+              <span suppressHydrationWarning className="text-muted font-medium normal-case">
+                {timeLabel}
+              </span>
             </div>
             <Link href={`/article/${article.slug}`}>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-foreground group-hover:text-brand transition-colors leading-tight">
@@ -191,7 +193,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
           </p>
         </div>
         <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted">
-          <span className="inline-flex items-center gap-1">
+          <span suppressHydrationWarning className="inline-flex items-center gap-1">
             <Clock className="w-3 h-3" />
             {timeLabel}
           </span>
