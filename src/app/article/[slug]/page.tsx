@@ -2,7 +2,17 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ChevronRight, ExternalLink, Clock, User } from "lucide-react";
+import {
+  ChevronRight,
+  Clock,
+  User,
+  BookOpen,
+  CheckCircle2,
+  MapPin,
+  FileText,
+  Quote,
+  History,
+} from "lucide-react";
 import {
   getArticleBySlug,
   getRelatedArticles,
@@ -10,11 +20,23 @@ import {
 } from "@/lib/articles";
 import { BRAND, CATEGORY_FALLBACK_IMAGES } from "@/lib/constants";
 import { formatFullDateTime, getCategoryName } from "@/lib/format";
+import { extractFullArticleFromUrl } from "@/lib/article-extractor";
+import { buildStructuredTollyleafArticle } from "@/lib/article-pipeline";
+import { getDb } from "@/lib/db";
 import { ArticleActions } from "@/components/ArticleActions";
 import { ArticleCard } from "@/components/ArticleCard";
 import { ArticleHeroImage } from "@/components/ArticleHeroImage";
 
 export const dynamic = "force-dynamic";
+
+function safeJsonParse<T>(raw: string | undefined | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 export async function generateMetadata({
   params,
@@ -73,17 +95,114 @@ export default async function ArticlePage({
     CATEGORY_FALLBACK_IMAGES[article.category_slug] ||
     CATEGORY_FALLBACK_IMAGES.latest;
 
-  let relatedImages: string[] = [];
-  try {
-    relatedImages = JSON.parse(article.related_images || "[]");
-  } catch {
-    relatedImages = [];
-  }
+  const relatedImages = safeJsonParse<string[]>(article.related_images, []);
 
-  const paragraphs = article.content
+  let blocks = article.content
     .split(/\n\s*\n/)
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter(
+      (p) =>
+        Boolean(p) &&
+        !/Use the verified source link below/i.test(p) &&
+        !/automated newsroom syndication desk/i.test(p)
+    );
+
+  // If article hasn't been structured with subheadings yet, enrich & structure on-demand
+  const hasSubheadings = blocks.some((b) => b.startsWith("## "));
+  let keyFacts = safeJsonParse<string[]>(article.key_facts, []);
+  let timeline = safeJsonParse<Array<{ time: string; event: string }>>(article.timeline, []);
+  let officialStatements = safeJsonParse<Array<{ speaker: string; statement: string }>>(
+    article.official_statements,
+    []
+  );
+  let sourceReferences = safeJsonParse<Array<{ name: string; url: string; published_at: string }>>(
+    article.source_references,
+    []
+  );
+  const correctionHistory = safeJsonParse<Array<{ date: string; note: string }>>(
+    article.correction_history,
+    []
+  );
+  const updateHistory = safeJsonParse<Array<{ date: string; note: string }>>(
+    article.update_history,
+    []
+  );
+
+  let subtitle = article.subtitle;
+  let stateName = article.state || "";
+  let districtName = article.district || "";
+  let verificationStatus = article.verification_status || "verified";
+
+  if (!hasSubheadings || blocks.length <= 2) {
+    let extractedParas = blocks;
+    if (
+      blocks.length <= 2 &&
+      article.source_url &&
+      !article.source_url.includes("news.google.com/rss/articles/")
+    ) {
+      const extracted = await extractFullArticleFromUrl(article.source_url);
+      if (extracted.paragraphs.length > extractedParas.length) {
+        extractedParas = extracted.paragraphs;
+      }
+    }
+
+    const structured = buildStructuredTollyleafArticle({
+      title: article.title,
+      summary: article.summary,
+      extractedParagraphs: extractedParas,
+      categorySlug: article.category_slug,
+      sourceName: article.source_name,
+      sourceUrl: article.source_url,
+      publishedAt: article.published_at,
+    });
+
+    blocks = structured.content.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+    if (!subtitle) subtitle = structured.subtitle;
+    if (keyFacts.length === 0) keyFacts = structured.keyFacts;
+    if (timeline.length === 0) timeline = structured.timeline;
+    if (officialStatements.length === 0) officialStatements = structured.officialStatements;
+    if (sourceReferences.length === 0) sourceReferences = structured.sourceReferences;
+    if (!stateName) stateName = structured.state;
+    if (!districtName) districtName = structured.district;
+    verificationStatus = structured.verificationStatus;
+
+    const db = getDb();
+    db.prepare(
+      `UPDATE articles
+       SET subtitle = ?, content = ?, key_facts = ?, background = ?, timeline = ?,
+           official_statements = ?, source_references = ?, country = ?, state = ?,
+           district = ?, verification_status = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      subtitle,
+      structured.content,
+      JSON.stringify(keyFacts),
+      structured.background,
+      JSON.stringify(timeline),
+      JSON.stringify(officialStatements),
+      JSON.stringify(sourceReferences),
+      structured.country,
+      stateName,
+      districtName,
+      verificationStatus,
+      new Date().toISOString(),
+      article.id
+    );
+  }
+
+  if (sourceReferences.length === 0) {
+    sourceReferences = [
+      {
+        name: article.source_name || "TOLLYLEAF News Desk",
+        url: article.source_url || "",
+        published_at: article.published_at,
+      },
+    ];
+  }
+
+  const wordCount = blocks.join(" ").split(/\s+/).filter(Boolean).length;
+  const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
+  const geoBadge = [districtName, stateName].filter(Boolean).join(", ");
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -130,6 +249,12 @@ export default async function ArticlePage({
         >
           {categoryName}
         </Link>
+        {geoBadge && (
+          <>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <span className="font-medium text-foreground/80">{geoBadge}</span>
+          </>
+        )}
         <ChevronRight className="w-3.5 h-3.5" />
         <span className="truncate max-w-xs sm:max-w-md text-foreground/80">
           {article.title}
@@ -137,15 +262,25 @@ export default async function ArticlePage({
       </nav>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-        {/* Main Article Column */}
+        {/* Main Full-Length Article Column */}
         <article className="lg:col-span-8">
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
             <Link
               href={`/category/${article.category_slug}`}
               className="px-2.5 py-0.5 rounded-xs bg-[#258A35] text-white text-[11px] font-bold uppercase tracking-wider"
             >
               {categoryName}
             </Link>
+            {geoBadge && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xs bg-surface border border-border text-[11px] font-semibold text-foreground">
+                <MapPin className="w-3 h-3 text-brand" />
+                {geoBadge}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xs bg-[#14532D]/10 text-[#14532D] dark:text-[#62B82F] text-[11px] font-bold uppercase tracking-wider">
+              <CheckCircle2 className="w-3 h-3" />
+              {verificationStatus === "developing" ? "Developing Story" : "Verified Report"}
+            </span>
             {article.is_breaking === 1 && (
               <span className="px-2.5 py-0.5 rounded-xs bg-[#b91c1c] text-white text-[11px] font-bold uppercase tracking-wider">
                 Breaking
@@ -157,9 +292,9 @@ export default async function ArticlePage({
             {article.title}
           </h1>
 
-          {article.subtitle && (
-            <p className="mt-3 text-lg sm:text-xl text-muted leading-snug font-medium">
-              {article.subtitle}
+          {subtitle && (
+            <p className="mt-3 text-base sm:text-lg text-muted leading-snug font-medium">
+              {subtitle}
             </p>
           )}
 
@@ -174,8 +309,12 @@ export default async function ArticlePage({
               Published: {formatFullDateTime(article.published_at)}
             </span>
             {article.updated_at !== article.published_at && (
-              <span>Updated: {formatFullDateTime(article.updated_at)}</span>
+              <span>Last Updated: {formatFullDateTime(article.updated_at)}</span>
             )}
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-brand" />
+              {readMinutes} min read
+            </span>
           </div>
 
           <ArticleActions
@@ -194,7 +333,7 @@ export default async function ArticlePage({
               />
             </div>
             <figcaption className="mt-2 text-xs text-muted">
-              Source: {article.source_name}
+              {article.title} • Credit: {article.image_credit || article.source_name}
             </figcaption>
           </figure>
 
@@ -210,12 +349,108 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Article Body */}
-          <div className="space-y-5 text-base sm:text-[18px] leading-[1.75] text-foreground/95 font-serif">
-            {paragraphs.map((para, index) => (
-              <p key={index}>{para}</p>
-            ))}
+          {/* Story Brief / Introduction */}
+          {article.summary && (
+            <div className="mb-6 p-4 rounded-xs bg-surface border-l-4 border-[#258A35]">
+              <div className="text-[11px] font-black uppercase tracking-wider text-brand mb-1">
+                Story Brief
+              </div>
+              <p className="text-sm sm:text-base font-medium text-foreground leading-relaxed">
+                {article.summary}
+              </p>
+            </div>
+          )}
+
+          {/* Important Facts Box */}
+          {keyFacts.length > 0 && (
+            <div className="mb-7 p-4 sm:p-5 rounded-xs bg-surface border border-border">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground mb-2.5 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-brand" />
+                Key Facts at a Glance
+              </h2>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-foreground/90 list-disc pl-5">
+                {keyFacts.map((fact, idx) => (
+                  <li key={idx}>{fact}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Full Detailed Article Body with Subheadings */}
+          <div className="space-y-5 text-base sm:text-[18px] leading-[1.8] text-foreground/95 font-serif">
+            {blocks.map((block, index) => {
+              if (block.startsWith("## ")) {
+                return (
+                  <h2
+                    key={index}
+                    className="font-sans text-xl sm:text-2xl font-black text-foreground pt-4 border-t border-border/70 tracking-tight"
+                  >
+                    {block.replace(/^##\s+/, "")}
+                  </h2>
+                );
+              }
+              return <p key={index}>{block}</p>;
+            })}
           </div>
+
+          {/* Official Statements */}
+          {officialStatements.length > 0 && (
+            <section className="mt-8 p-5 rounded-xs bg-surface border border-border space-y-3">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                <Quote className="w-4 h-4 text-brand" />
+                Key Statements & Quotes
+              </h2>
+              {officialStatements.map((st, idx) => (
+                <blockquote
+                  key={idx}
+                  className="pl-3 border-l-2 border-brand text-sm italic text-foreground/90"
+                >
+                  &ldquo;{st.statement}&rdquo;
+                  <footer className="mt-1 text-xs not-italic font-semibold text-muted">
+                    — {st.speaker}
+                  </footer>
+                </blockquote>
+              ))}
+            </section>
+          )}
+
+          {/* Timeline of Developments */}
+          {timeline.length > 0 && (
+            <section className="mt-8 p-5 rounded-xs bg-surface border border-border">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground mb-3 flex items-center gap-1.5">
+                <History className="w-4 h-4 text-brand" />
+                Timeline of Developments
+              </h2>
+              <ol className="space-y-2.5 border-l-2 border-[#258A35]/40 pl-4">
+                {timeline.map((t, idx) => (
+                  <li key={idx} className="text-xs sm:text-sm">
+                    <div className="font-bold text-brand">{t.time}</div>
+                    <div className="text-foreground/90">{t.event}</div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {/* Developing Story Updates & Corrections */}
+          {(updateHistory.length > 0 || correctionHistory.length > 0) && (
+            <section className="mt-6 p-4 rounded-xs bg-surface border border-border space-y-2 text-xs">
+              <h2 className="font-black uppercase tracking-wider text-foreground">
+                Updates & Revision Log
+              </h2>
+              {updateHistory.map((u, i) => (
+                <div key={`u-${i}`} className="text-muted">
+                  <strong className="text-foreground">{formatFullDateTime(u.date)}:</strong> {u.note}
+                </div>
+              ))}
+              {correctionHistory.map((c, i) => (
+                <div key={`c-${i}`} className="text-muted">
+                  <strong className="text-foreground">Correction ({formatFullDateTime(c.date)}):</strong>{" "}
+                  {c.note}
+                </div>
+              ))}
+            </section>
+          )}
 
           {/* Related Images */}
           {relatedImages.length > 0 && (
@@ -228,26 +463,34 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Source Attribution Box */}
-          <div className="mt-8 p-4 rounded-xs bg-surface border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-muted">
-              <span className="font-bold text-foreground uppercase tracking-wider">
-                Source Attribution:
-              </span>{" "}
-              {article.source_name}
-            </div>
-            {article.source_url && (
-              <a
-                href={article.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xs bg-[#258A35] text-white text-xs font-bold hover:bg-[#14532D] transition-colors shrink-0"
-              >
-                <span>Read Original Report on {article.source_name}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
+          {/* Separated Sources & References Section (No forced redirect) */}
+          <section className="mt-8 p-5 rounded-xs bg-surface border border-border space-y-2">
+            <h2 className="text-xs font-black uppercase tracking-wider text-foreground">
+              Sources & References
+            </h2>
+            <p className="text-xs text-muted">
+              This report is published for direct reading on TOLLYLEAF ({categoryName} Desk).
+            </p>
+            <ul className="space-y-1.5 text-xs text-foreground/85 pt-1">
+              {sourceReferences.map((ref, idx) => (
+                <li key={idx} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    • <strong>{ref.name}</strong> ({formatFullDateTime(ref.published_at)})
+                  </span>
+                  {ref.url && (
+                    <a
+                      href={ref.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] text-muted hover:text-brand underline"
+                    >
+                      Reference Link
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {/* Related Stories */}
           {related.length > 0 && (

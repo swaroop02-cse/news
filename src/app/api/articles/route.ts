@@ -4,6 +4,7 @@ import { getArticlesByCategory, getLatestArticles, searchArticles } from "@/lib/
 import { canPublishRole, getCurrentUser, isStaffRole } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { computeTitleHash } from "@/lib/news-sync";
+import { detectGeography } from "@/lib/article-pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,14 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const publishedAt = status === "scheduled" && scheduledAt ? scheduledAt : now;
 
+    const geo = detectGeography(title, `${summary} ${content}`, categorySlug);
+    const country = String(body.country || geo.country).trim();
+    const state = String(body.state || geo.state).trim();
+    const district = String(body.district || geo.district).trim();
+    const imageCredit = String(body.image_credit || "TOLLYLEAF Editorial").trim();
+    const verificationStatus = String(body.verification_status || "verified").trim();
+    const contentRights = String(body.content_rights || "original").trim();
+
     const db = getDb();
     const result = db
       .prepare(
@@ -86,8 +95,9 @@ export async function POST(request: Request) {
           slug, title, subtitle, summary, content, image_url, related_images, video_url,
           category_slug, sub_category, author_id, author_name, source_name, source_url,
           is_external, external_guid, title_hash, status, is_breaking, is_featured,
-          is_editors_pick, views, published_at, scheduled_at, updated_at, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'TOLLYLEAF', '', 0, NULL, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
+          is_editors_pick, views, published_at, scheduled_at, updated_at, created_at,
+          country, state, district, image_credit, verification_status, content_rights
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'TOLLYLEAF', '', 0, NULL, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         slug,
@@ -110,7 +120,13 @@ export async function POST(request: Request) {
         publishedAt,
         scheduledAt,
         now,
-        now
+        now,
+        country,
+        state,
+        district,
+        imageCredit,
+        verificationStatus,
+        contentRights
       );
 
     return NextResponse.json({ ok: true, id: result.lastInsertRowid, slug, status }, { status: 201 });

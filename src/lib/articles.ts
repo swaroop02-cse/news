@@ -35,6 +35,19 @@ export interface ArticleRecord {
   scheduled_at: string | null;
   updated_at: string;
   created_at: string;
+  country?: string;
+  state?: string;
+  district?: string;
+  image_credit?: string;
+  key_facts?: string;
+  background?: string;
+  timeline?: string;
+  official_statements?: string;
+  source_references?: string;
+  verification_status?: string;
+  content_rights?: string;
+  correction_history?: string;
+  update_history?: string;
 }
 
 export interface BreakingBannerRecord {

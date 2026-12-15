@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import Parser from "rss-parser";
 import { getDb } from "./db";
 import { CATEGORY_FALLBACK_IMAGES, CATEGORY_IMAGE_POOLS } from "./constants";
+import { extractFullArticleFromUrl } from "./article-extractor";
+import { buildStructuredTollyleafArticle } from "./article-pipeline";
 
 interface CustomRssItem {
   title?: string;
@@ -261,18 +263,29 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
     const errors: string[] = [];
 
     const checkGuidStmt = db.prepare("SELECT id FROM articles WHERE external_guid = ?");
-    const checkHashStmt = db.prepare("SELECT id FROM articles WHERE title_hash = ?");
+    const checkHashStmt = db.prepare(
+      "SELECT id, source_references, update_history FROM articles WHERE title_hash = ?"
+    );
+    const updateExistingStmt = db.prepare(`
+      UPDATE articles
+      SET source_references = ?, update_history = ?, updated_at = ?
+      WHERE id = ?
+    `);
     const insertArticleStmt = db.prepare(`
       INSERT INTO articles (
         slug, title, subtitle, summary, content, image_url, related_images, video_url,
         category_slug, sub_category, author_id, author_name, source_name, source_url,
         is_external, external_guid, title_hash, status, is_breaking, is_featured,
-        is_editors_pick, views, published_at, updated_at, created_at
+        is_editors_pick, views, published_at, updated_at, created_at,
+        country, state, district, image_credit, key_facts, background,
+        timeline, official_statements, source_references, verification_status, content_rights
       ) VALUES (
-        ?, ?, '', ?, ?, ?, '[]', '',
+        ?, ?, ?, ?, ?, ?, '[]', '',
         ?, '', NULL, ?, ?, ?,
         1, ?, ?, 'published', ?, 0,
-        0, 0, ?, ?, ?
+        0, 0, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?
       )
     `);
     const updateSourceStmt = db.prepare(`
@@ -313,7 +326,46 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
           const guid = item.guid?.trim() || link;
           const titleHash = computeTitleHash(title);
 
-          if (checkGuidStmt.get(guid) || checkHashStmt.get(titleHash)) {
+          if (checkGuidStmt.get(guid)) {
+            skipped++;
+            continue;
+          }
+
+          const existingByHash = checkHashStmt.get(titleHash) as
+            | { id: number; source_references: string; update_history: string }
+            | undefined;
+
+          if (existingByHash) {
+            const sourceLabelExisting =
+              (typeof item.source === "object" ? item.source?._ : item.source) ||
+              extractedSource ||
+              source.name;
+            try {
+              const refs = JSON.parse(existingByHash.source_references || "[]") as Array<{
+                name: string;
+                url: string;
+                published_at: string;
+              }>;
+              if (!refs.some((r) => r.name === sourceLabelExisting || r.url === link)) {
+                refs.push({ name: sourceLabelExisting, url: link, published_at: syncTime });
+                const updates = JSON.parse(existingByHash.update_history || "[]") as Array<{
+                  date: string;
+                  note: string;
+                }>;
+                updates.push({
+                  date: syncTime,
+                  note: `Corroborated by additional reporting from ${sourceLabelExisting}.`,
+                });
+                updateExistingStmt.run(
+                  JSON.stringify(refs),
+                  JSON.stringify(updates),
+                  syncTime,
+                  existingByHash.id
+                );
+              }
+            } catch {
+              // ignore malformed JSON
+            }
             skipped++;
             continue;
           }
@@ -321,13 +373,32 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
           const rawSummary = stripHtml(
             item.contentSnippet || item.summary || item.content || item["content:encoded"] || ""
           );
+          const extracted = await extractFullArticleFromUrl(link);
+
+          const summarySource =
+            extracted.description && extracted.description.length > rawSummary.length
+              ? extracted.description
+              : rawSummary;
+
           const summary =
-            rawSummary.length > 260
-              ? `${rawSummary.slice(0, 257).trim()}...`
-              : rawSummary || `${title} — Read the full report and verified updates on Tollyleaf.`;
+            summarySource.length > 260
+              ? `${summarySource.slice(0, 257).trim()}...`
+              : summarySource || title;
 
           const categorySlug = classifyCategory(title, summary, source.category_slug);
-          const imageUrl = extractImageUrl(item, categorySlug, db, title, titleHash);
+
+          let imageUrl = extractImageUrl(item, categorySlug, undefined, title, titleHash);
+          if (imageUrl.startsWith("/api/placeholder/") && extracted.imageUrl) {
+            const imgUsed = db
+              .prepare("SELECT id FROM articles WHERE image_url = ? LIMIT 1")
+              .get(extracted.imageUrl);
+            if (!imgUsed) {
+              imageUrl = extracted.imageUrl;
+            }
+          }
+          if (imageUrl.startsWith("/api/placeholder/")) {
+            imageUrl = pickLeastUsedImage(db, categorySlug, title, titleHash);
+          }
 
           const sourceLabel =
             (typeof item.source === "object" ? item.source?._ : item.source) ||
@@ -344,20 +415,25 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
           const ageHours = (Date.now() - new Date(publishedAt).getTime()) / 3600000;
           const isBreaking = source.sync_interval_minutes <= 5 && ageHours <= 3 ? 1 : 0;
 
-          const contentParagraphs = [
+          const structured = buildStructuredTollyleafArticle({
+            title,
             summary,
-            `This story was aggregated from ${sourceLabel} via Tollyleaf's automated newsroom syndication desk. All original reporting credits, timestamps, and editorial rights belong to ${sourceLabel}.`,
-            `Use the verified source link below to read the complete original dispatch from ${sourceLabel}.`,
-          ].join("\n\n");
+            extractedParagraphs: extracted.paragraphs,
+            categorySlug,
+            sourceName: sourceLabel,
+            sourceUrl: link,
+            publishedAt,
+          });
 
           insertArticleStmt.run(
             createSlug(title),
             title,
+            structured.subtitle,
             summary,
-            contentParagraphs,
+            structured.content,
             imageUrl,
             categorySlug,
-            item.creator || item.author || `${sourceLabel} Desk`,
+            item.creator || item.author || `TOLLYLEAF ${categorySlug.replace(/-/g, " ").toUpperCase()} Desk`,
             sourceLabel,
             link,
             guid,
@@ -365,7 +441,18 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             isBreaking,
             publishedAt,
             syncTime,
-            syncTime
+            syncTime,
+            structured.country,
+            structured.state,
+            structured.district,
+            `Editorial / ${sourceLabel}`,
+            JSON.stringify(structured.keyFacts),
+            structured.background,
+            JSON.stringify(structured.timeline),
+            JSON.stringify(structured.officialStatements),
+            JSON.stringify(structured.sourceReferences),
+            structured.verificationStatus,
+            structured.contentRights
           );
           imported++;
         }

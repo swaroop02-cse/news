@@ -43,6 +43,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     "sub_category",
     "author_name",
     "scheduled_at",
+    "country",
+    "state",
+    "district",
+    "image_credit",
+    "verification_status",
+    "content_rights",
   ];
   for (const field of allowedFields) {
     if (body[field] !== undefined) {

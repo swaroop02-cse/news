@@ -161,6 +161,31 @@ function initializeSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL
     );
   `);
+
+  // Safe column migrations for full-length editorial publishing
+  const existingCols = new Set(
+    (db.prepare("PRAGMA table_info(articles)").all() as Array<{ name: string }>).map((c) => c.name)
+  );
+  const newCols: Array<[string, string]> = [
+    ["country", "TEXT DEFAULT 'India'"],
+    ["state", "TEXT DEFAULT ''"],
+    ["district", "TEXT DEFAULT ''"],
+    ["image_credit", "TEXT DEFAULT ''"],
+    ["key_facts", "TEXT DEFAULT '[]'"],
+    ["background", "TEXT DEFAULT ''"],
+    ["timeline", "TEXT DEFAULT '[]'"],
+    ["official_statements", "TEXT DEFAULT '[]'"],
+    ["source_references", "TEXT DEFAULT '[]'"],
+    ["verification_status", "TEXT DEFAULT 'verified'"],
+    ["content_rights", "TEXT DEFAULT 'original'"],
+    ["correction_history", "TEXT DEFAULT '[]'"],
+    ["update_history", "TEXT DEFAULT '[]'"],
+  ];
+  for (const [col, def] of newCols) {
+    if (!existingCols.has(col)) {
+      db.exec(`ALTER TABLE articles ADD COLUMN ${col} ${def};`);
+    }
+  }
 }
 
 function seedDefaults(db: DatabaseSync) {
