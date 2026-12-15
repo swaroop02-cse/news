@@ -155,6 +155,65 @@ const TOPIC_PHOTO_RULES: Array<[RegExp, string[]]> = [
   ],
 ];
 
+const STOP_WORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "into", "over", "after",
+  "amid", "under", "about", "amidst", "will", "says", "said", "have", "been",
+  "more", "than", "what", "when", "where", "which", "while", "how", "why",
+  "who", "new", "live", "updates", "latest", "news", "report", "video", "watch",
+  "india", "shows", "finds", "out", "off", "are", "was", "were", "has", "had",
+]);
+
+function extractSearchTerms(title: string, category: string): string {
+  const words = title
+    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w.toLowerCase()));
+  const topWords = words.slice(0, 4).join(" ");
+  return topWords || category.replace(/-/g, " ");
+}
+
+async function fetchUniqueWikiImage(
+  title: string,
+  category: string,
+  usedBaseUrls: Set<string>
+): Promise<string | null> {
+  const queries = [
+    extractSearchTerms(title, category),
+    `${category.replace(/-/g, " ")} ${extractSearchTerms(title, category).split(" ")[0] || ""}`.trim(),
+  ];
+
+  for (const q of queries) {
+    if (!q) continue;
+    try {
+      const apiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+        q
+      )}&gsrlimit=12&prop=pageimages&pithumbsize=900&format=json`;
+      const res = await fetch(apiUrl, {
+        signal: AbortSignal.timeout(4500),
+        headers: { "User-Agent": "TollyleafNewsroomBot/1.0 (+https://tollyleaf.com)" },
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        query?: { pages?: Record<string, { thumbnail?: { source?: string } }> };
+      };
+      const pages = Object.values(data.query?.pages || {});
+      for (const page of pages) {
+        const src = page.thumbnail?.source;
+        if (!src) continue;
+        if (/\.(svg|tif|tiff)$/i.test(src.split("?")[0])) continue;
+        const base = src.split("?")[0];
+        if (!usedBaseUrls.has(base)) {
+          usedBaseUrls.add(base);
+          return src;
+        }
+      }
+    } catch {
+      // ignore timeout/network errors
+    }
+  }
+  return null;
+}
+
 function pickLeastUsedImage(
   db: ReturnType<typeof getDb>,
   category: string,
@@ -481,7 +540,12 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             }
           }
           if (imageUrl.startsWith("/api/placeholder/")) {
-            imageUrl = pickLeastUsedImage(db, categorySlug, title, titleHash);
+            const usedRows = db
+              .prepare("SELECT image_url FROM articles")
+              .all() as Array<{ image_url: string }>;
+            const usedBase = new Set(usedRows.map((r) => r.image_url.split("?")[0].split("&sig=")[0]));
+            const wikiImg = await fetchUniqueWikiImage(title, categorySlug, usedBase);
+            imageUrl = wikiImg || pickLeastUsedImage(db, categorySlug, title, titleHash);
           }
 
           const sourceLabel =
