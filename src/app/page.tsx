@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Radio, TrendingUp, Award, Clock } from "lucide-react";
+import { Radio, TrendingUp, Award, Clock, Camera, PlayCircle } from "lucide-react";
 import { ensureInitialNewsSync } from "@/lib/news-sync";
 import {
   getArticlesByCategories,
@@ -11,7 +11,9 @@ import {
   getLatestArticles,
   getTopHeadlines,
   getTrendingArticles,
+  type ArticleRecord,
 } from "@/lib/articles";
+import { AP_REGIONAL_HUBS, TELANGANA_REGIONAL_HUBS } from "@/lib/constants";
 import { formatRelativeTime } from "@/lib/format";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ArticleCard } from "@/components/ArticleCard";
@@ -19,46 +21,70 @@ import { LatestNewsFeed } from "@/components/LatestNewsFeed";
 
 export const dynamic = "force-dynamic";
 
+function takeUnique(pool: ArticleRecord[], count: number, usedIds: Set<number>): ArticleRecord[] {
+  const result: ArticleRecord[] = [];
+  for (const item of pool) {
+    if (!usedIds.has(item.id)) {
+      usedIds.add(item.id);
+      result.push(item);
+      if (result.length >= count) break;
+    }
+  }
+  return result;
+}
+
 export default async function HomePage() {
   await ensureInitialNewsSync();
 
+  const usedIds = new Set<number>();
   const breaking = getBreakingHeadlines(5);
-  const topHeadlines = getTopHeadlines(5);
+  const topHeadlines = takeUnique(getTopHeadlines(8), 5, usedIds);
   const leadStory = topHeadlines[0];
   const supportingStories = topHeadlines.slice(1, 5);
-  const topIds = topHeadlines.map((a) => a.id);
 
-  const latestFeed = getLatestArticles(8, 0, topIds);
-  const apNews = getArticlesByCategory("andhra-pradesh", 5);
-  const telanganaNews = getArticlesByCategory("telangana", 5);
-  const nationalNews = getArticlesByCategories(["india", "politics"], 6);
-  const worldNews = getArticlesByCategory("world", 4);
-  const tollywoodNews = getArticlesByCategories(["tollywood", "entertainment"], 6);
-  const bizTechNews = getArticlesByCategories(["business", "technology"], 6);
-  const sportsNews = getArticlesByCategory("sports", 4);
-  const educationNews = getArticlesByCategory("education", 4);
+  const latestFeed = takeUnique(getLatestArticles(20, 0), 6, usedIds);
+  const apNews = takeUnique(getArticlesByCategory("andhra-pradesh", 12), 5, usedIds);
+  const telanganaNews = takeUnique(getArticlesByCategory("telangana", 12), 5, usedIds);
+  const indiaNews = takeUnique(getArticlesByCategory("india", 12), 3, usedIds);
+  const politicsNews = takeUnique(getArticlesByCategory("politics", 10), 3, usedIds);
+  const worldNews = takeUnique(getArticlesByCategory("world", 10), 4, usedIds);
+  const businessNews = takeUnique(getArticlesByCategory("business", 10), 3, usedIds);
+  const techNews = takeUnique(getArticlesByCategory("technology", 10), 3, usedIds);
+  const sportsCricketNews = takeUnique(getArticlesByCategories(["cricket", "sports"], 12), 4, usedIds);
+  const entertainmentNews = takeUnique(getArticlesByCategories(["tollywood", "entertainment"], 12), 6, usedIds);
+  const scienceEnvNews = takeUnique(getArticlesByCategories(["science", "environment"], 12), 4, usedIds);
+  const educationNews = takeUnique(getArticlesByCategory("education", 10), 4, usedIds);
+  const healthLifestyleNews = takeUnique(getArticlesByCategories(["health", "lifestyle"], 10), 4, usedIds);
+  const indepthExplainers = takeUnique(getArticlesByCategories(["in-depth", "explainers", "opinion"], 12), 4, usedIds);
+
   const trendingNews = getTrendingArticles(6);
   const editorsPicks = getEditorsPicks(4);
   const syncStatus = getLastSyncStatus();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-12">
-      {/* Section 1: Breaking News Strip */}
+      {/* Section 1: Breaking News & Live Coverage Strip */}
       <section aria-label="Breaking News" className="bg-surface border border-border rounded-xs p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xs bg-[#b91c1c] text-white text-xs font-black uppercase tracking-wider">
               <Radio className="w-3.5 h-3.5" />
               Breaking News Desk
             </span>
-            <span className="text-xs text-muted">
-              Verified live dispatches • {syncStatus.activeSources} active sources
+            <Link
+              href="/live"
+              className="text-xs font-bold text-[#b91c1c] hover:underline"
+            >
+              Open Live Coverage →
+            </Link>
+            <span className="hidden sm:inline text-xs text-muted">
+              • {syncStatus.activeSources} verified sources
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-muted">
             <Clock className="w-3.5 h-3.5 text-brand" />
             <span>
-              Last synchronized:{" "}
+              Last updated:{" "}
               <strong className="text-foreground">
                 {syncStatus.lastSyncedAt ? formatRelativeTime(syncStatus.lastSyncedAt) : "Awaiting sync"}
               </strong>
@@ -71,7 +97,7 @@ export default async function HomePage() {
             {breaking.map((item) => (
               <Link
                 key={item.id}
-                href={item.href}
+                href={item.href.replace(/^\/article\//, "/news/")}
                 className="group p-2.5 rounded-xs bg-background border border-border hover:border-brand transition-colors"
               >
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#b91c1c] mb-1">
@@ -85,24 +111,24 @@ export default async function HomePage() {
           </div>
         ) : (
           <p className="mt-3 text-xs text-muted">
-            No live breaking alerts at this moment. Click Refresh in the ticker bar to fetch the latest feeds.
+            No active breaking alerts at this moment. Visit <Link href="/live" className="text-brand font-semibold hover:underline">Live Coverage</Link> for chronological updates.
           </p>
         )}
       </section>
 
-      {/* Section 2: Top Headlines (1 Large Featured + 4 Supporting) */}
-      <section aria-label="Top Headlines">
+      {/* Section 2: Top Stories (1 Main Featured + 4 Supporting) */}
+      <section aria-label="Top Stories">
         <SectionHeader
-          title="Top Headlines"
-          href="/category/latest"
-          subtitle="Lead stories selected by the Tollyleaf editorial desk"
+          title="Top Stories"
+          href="/latest-news"
+          subtitle="Lead reporting selected by the Tollyleaf editorial desk"
         />
         {leadStory ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7">
               <ArticleCard article={leadStory} variant="hero" />
             </div>
-            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
               {supportingStories.map((story) => (
                 <ArticleCard key={story.id} article={story} variant="compact" />
               ))}
@@ -110,23 +136,23 @@ export default async function HomePage() {
           </div>
         ) : (
           <div className="p-8 border border-border rounded-xs bg-surface text-center text-sm text-muted">
-            Newsroom database is ready. Click Refresh in the breaking ticker or visit Admin CMS to sync feeds.
+            Newsroom database is ready. Click Refresh in the ticker bar to synchronize live feeds.
           </div>
         )}
       </section>
 
-      {/* Section 3: Latest News Feed with Load More */}
+      {/* Section 3: Latest News Feed */}
       <section aria-label="Latest News">
         <SectionHeader
           title="Latest News"
-          href="/category/latest"
-          subtitle="Chronological stream of newly published & syndicated stories"
+          href="/latest-news"
+          subtitle="Chronological stream of newly published & verified dispatches"
         />
-        <LatestNewsFeed initialArticles={latestFeed} categorySlug="latest" pageSize={8} />
+        <LatestNewsFeed initialArticles={latestFeed} categorySlug="latest" pageSize={6} />
       </section>
 
-      {/* Sections 4 & 5: Andhra Pradesh & Telangana News (Side-by-Side Regional Spotlight) */}
-      <section aria-label="Telugu States News" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* Sections 4 & 5: Andhra Pradesh & Telangana Regional Priority */}
+      <section aria-label="Andhra Pradesh and Telangana News" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <SectionHeader
             title="Andhra Pradesh"
@@ -134,7 +160,7 @@ export default async function HomePage() {
             subtitle="Amaravati, Visakhapatnam, governance, districts & infrastructure"
           />
           <div className="flex flex-wrap gap-1.5 mb-4">
-            {["Amaravati", "Visakhapatnam", "Vijayawada", "Guntur", "Tirupati", "Nellore", "Kurnool", "Kadapa"].map((city) => (
+            {AP_REGIONAL_HUBS.map((city) => (
               <Link
                 key={city}
                 href={`/search?q=${encodeURIComponent(city)}&category=andhra-pradesh`}
@@ -165,7 +191,7 @@ export default async function HomePage() {
             subtitle="Hyderabad developments, state policy, economy & districts"
           />
           <div className="flex flex-wrap gap-1.5 mb-4">
-            {["Hyderabad", "Warangal", "Karimnagar", "Nizamabad", "Khammam"].map((city) => (
+            {TELANGANA_REGIONAL_HUBS.map((city) => (
               <Link
                 key={city}
                 href={`/search?q=${encodeURIComponent(city)}&category=telangana`}
@@ -190,25 +216,40 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Section 6: National News */}
-      <section aria-label="National News">
-        <SectionHeader
-          title="India & Politics"
-          href="/category/india"
-          subtitle="National governance, parliament, economy, and public affairs"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {nationalNews.map((a) => (
-            <ArticleCard key={a.id} article={a} variant="standard" />
-          ))}
+      {/* Sections 6 & 7: India & Politics */}
+      <section aria-label="India and Politics" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div>
+          <SectionHeader
+            title="India"
+            href="/india"
+            subtitle="National governance, Supreme Court, economy & public affairs"
+          />
+          <div className="space-y-3">
+            {indiaNews.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="compact" />
+            ))}
+          </div>
+        </div>
+        <div>
+          <SectionHeader
+            title="Politics"
+            href="/politics"
+            subtitle="Parliament, elections, cabinet decisions & policy analysis"
+            accentColor="#14532D"
+          />
+          <div className="space-y-3">
+            {politicsNews.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="compact" />
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Section 7: World News */}
+      {/* Section 8: World News */}
       <section aria-label="World News">
         <SectionHeader
           title="World News"
-          href="/category/world"
+          href="/world"
           subtitle="International affairs, diplomacy, and major global developments"
           accentColor="#14532D"
         />
@@ -219,65 +260,134 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Section 8: Tollywood & Entertainment */}
-      <section aria-label="Tollywood and Entertainment" className="bg-surface border border-border rounded-xs p-5 sm:p-6">
+      {/* Sections 9 & 10: Business & Economy + Technology & Innovation */}
+      <section aria-label="Business and Technology" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div>
+          <SectionHeader
+            title="Business & Economy"
+            href="/business"
+            subtitle="Markets, RBI, startups, corporate & macroeconomics"
+          />
+          <div className="space-y-3">
+            {businessNews.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="compact" />
+            ))}
+          </div>
+        </div>
+        <div>
+          <SectionHeader
+            title="Technology & Innovation"
+            href="/technology"
+            subtitle="Artificial Intelligence, software, cybersecurity & launches"
+          />
+          <div className="space-y-3">
+            {techNews.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="compact" />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 11: Sports & Cricket */}
+      <section aria-label="Sports and Cricket">
         <SectionHeader
-          title="Tollywood & Entertainment"
-          href="/category/tollywood"
+          title="Sports & Cricket"
+          href="/sports"
+          subtitle="Indian cricket, IPL, badminton, tennis & global tournaments"
+        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {sportsCricketNews.map((a) => (
+            <ArticleCard key={a.id} article={a} variant="standard" />
+          ))}
+        </div>
+      </section>
+
+      {/* Section 12: Entertainment & Tollywood */}
+      <section aria-label="Entertainment and Tollywood" className="bg-surface border border-border rounded-xs p-5 sm:p-6">
+        <SectionHeader
+          title="Entertainment & Tollywood"
+          href="/entertainment"
           subtitle="Telugu cinema, movie releases, reviews, and industry dispatches"
           accentColor="#62B82F"
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {tollywoodNews.map((a) => (
+          {entertainmentNews.map((a) => (
             <ArticleCard key={a.id} article={a} variant="standard" />
           ))}
         </div>
       </section>
 
-      {/* Section 9: Business & Technology */}
-      <section aria-label="Business and Technology">
-        <SectionHeader
-          title="Business & Technology"
-          href="/category/business"
-          subtitle="Markets, startups, Artificial Intelligence, and digital innovation"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {bizTechNews.map((a) => (
-            <ArticleCard key={a.id} article={a} variant="standard" />
-          ))}
-        </div>
-      </section>
-
-      {/* Sections 10 & 11: Sports + Education & Careers */}
-      <section aria-label="Sports and Education" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div>
+      {/* Section 13: Science & Environment */}
+      {scienceEnvNews.length > 0 && (
+        <section aria-label="Science and Environment">
           <SectionHeader
-            title="Sports"
-            href="/category/sports"
-            subtitle="Cricket, badminton, tennis, football & tournament updates"
+            title="Science & Environment"
+            href="/science"
+            subtitle="ISRO, space missions, climate, wildlife & medical research"
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {sportsNews.map((a) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {scienceEnvNews.map((a) => (
               <ArticleCard key={a.id} article={a} variant="standard" />
             ))}
           </div>
-        </div>
+        </section>
+      )}
 
+      {/* Section 14: Education + Health & Lifestyle */}
+      <section aria-label="Education and Health" className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <SectionHeader
             title="Education & Careers"
-            href="/category/education"
-            subtitle="APPSC, TSPSC, UPSC, exam results, scholarships & universities"
+            href="/education"
+            subtitle="APPSC, TSPSC, UPSC, exam results & university announcements"
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-3">
             {educationNews.map((a) => (
-              <ArticleCard key={a.id} article={a} variant="standard" />
+              <ArticleCard key={a.id} article={a} variant="compact" />
+            ))}
+          </div>
+        </div>
+        <div>
+          <SectionHeader
+            title="Health & Lifestyle"
+            href="/health"
+            subtitle="Public health, wellness, culture & modern living"
+          />
+          <div className="space-y-3">
+            {healthLifestyleNews.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="compact" />
             ))}
           </div>
         </div>
       </section>
 
-      {/* Section 12: Trending, Most Read & Editor's Picks */}
+      {/* Section 15: In-Depth, Explainers & Visual Journalism */}
+      <section aria-label="In-Depth and Visual Journalism" className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-foreground/15 pb-2.5">
+          <h2 className="font-serif text-[22px] sm:text-[26px] font-bold tracking-tight text-foreground">
+            In-Depth, Explainers & Visual Journalism
+          </h2>
+          <div className="flex items-center gap-4 text-xs font-bold">
+            <Link href="/photo-stories" className="inline-flex items-center gap-1 text-brand hover:underline">
+              <Camera className="w-3.5 h-3.5" />
+              Photo Stories
+            </Link>
+            <Link href="/videos" className="inline-flex items-center gap-1 text-brand hover:underline">
+              <PlayCircle className="w-3.5 h-3.5" />
+              Video News
+            </Link>
+          </div>
+        </div>
+        {indepthExplainers.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {indepthExplainers.map((a) => (
+              <ArticleCard key={a.id} article={a} variant="standard" />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Section 16: Trending, Most Read & Editor's Picks */}
       <section aria-label="Trending and Most Read" className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-4 border-t border-border">
         <div className="lg:col-span-6 bg-surface border border-border rounded-xs p-5">
           <div className="flex items-center gap-2 mb-4 pb-2 border-b border-border">

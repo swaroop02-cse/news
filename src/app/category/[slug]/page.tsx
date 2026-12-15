@@ -1,7 +1,12 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BRAND, NAV_CATEGORIES } from "@/lib/constants";
+import {
+  AP_REGIONAL_HUBS,
+  BRAND,
+  NAV_CATEGORIES,
+  TELANGANA_REGIONAL_HUBS,
+} from "@/lib/constants";
 import { getArticlesByCategory, getTrendingArticles } from "@/lib/articles";
 import { getCategoryName } from "@/lib/format";
 import { ensureInitialNewsSync } from "@/lib/news-sync";
@@ -50,10 +55,23 @@ export default async function CategoryPage({
           </Link>{" "}
           / <span className="text-brand font-semibold">{name}</span>
         </div>
-        <h1 className="font-serif text-3xl sm:text-4xl font-extrabold text-foreground">
+        <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-foreground">
           {name}
         </h1>
         <p className="mt-1.5 text-sm text-muted max-w-2xl">{description}</p>
+        {(slug === "andhra-pradesh" || slug === "telangana") && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {(slug === "andhra-pradesh" ? AP_REGIONAL_HUBS : TELANGANA_REGIONAL_HUBS).map((hub) => (
+              <Link
+                key={hub}
+                href={`/search?q=${encodeURIComponent(hub)}&category=${slug}`}
+                className="px-2.5 py-1 rounded-xs bg-surface border border-border text-xs font-semibold text-foreground hover:border-brand hover:text-brand transition-colors"
+              >
+                {hub}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">

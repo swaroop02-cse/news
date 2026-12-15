@@ -272,6 +272,7 @@ export function getRelatedArticles(categorySlug: string, excludeId: number, limi
 export function searchArticles(params: {
   query?: string;
   category?: string;
+  region?: string;
   dateRange?: string;
   limit?: number;
   offset?: number;
@@ -282,13 +283,25 @@ export function searchArticles(params: {
 
   if (params.query && params.query.trim()) {
     const q = `%${params.query.trim()}%`;
-    conditions.push("(title LIKE ? OR subtitle LIKE ? OR summary LIKE ? OR content LIKE ? OR category_slug LIKE ?)");
-    values.push(q, q, q, q, q);
+    conditions.push("(title LIKE ? OR subtitle LIKE ? OR summary LIKE ? OR content LIKE ? OR category_slug LIKE ? OR district LIKE ? OR state LIKE ?)");
+    values.push(q, q, q, q, q, q, q);
   }
 
   if (params.category && params.category !== "all") {
     conditions.push("category_slug = ?");
     values.push(params.category);
+  }
+
+  if (params.region && params.region !== "all") {
+    if (params.region === "andhra-pradesh") {
+      conditions.push("(state = 'Andhra Pradesh' OR category_slug = 'andhra-pradesh')");
+    } else if (params.region === "telangana") {
+      conditions.push("(state = 'Telangana' OR category_slug = 'telangana')");
+    } else if (params.region === "india") {
+      conditions.push("(country = 'India' OR category_slug = 'india')");
+    } else if (params.region === "international") {
+      conditions.push("(country = 'International' OR category_slug = 'world')");
+    }
   }
 
   if (params.dateRange === "today") {

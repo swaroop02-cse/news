@@ -22,7 +22,7 @@ export function SectionHeader({
           style={{ backgroundColor: accentColor }}
         />
         <div>
-          <h2 className="text-lg sm:text-xl font-black tracking-tight text-foreground uppercase">
+          <h2 className="font-serif text-[22px] sm:text-[26px] font-bold tracking-tight text-foreground leading-tight">
             {title}
           </h2>
           {subtitle && (

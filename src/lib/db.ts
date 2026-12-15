@@ -173,7 +173,12 @@ function initializeSchema(db: DatabaseSync) {
     ["region", "TEXT DEFAULT ''"],
     ["image_id", "TEXT DEFAULT ''"],
     ["image_description", "TEXT DEFAULT ''"],
+    ["image_caption", "TEXT DEFAULT ''"],
     ["image_credit", "TEXT DEFAULT ''"],
+    ["photographer", "TEXT DEFAULT ''"],
+    ["copyright_holder", "TEXT DEFAULT ''"],
+    ["license_info", "TEXT DEFAULT ''"],
+    ["article_type", "TEXT DEFAULT 'reporting'"],
     ["tags", "TEXT DEFAULT '[]'"],
     ["related_article_ids", "TEXT DEFAULT '[]'"],
     ["key_facts", "TEXT DEFAULT '[]'"],
@@ -199,7 +204,12 @@ function initializeSchema(db: DatabaseSync) {
       image_url TEXT NOT NULL UNIQUE,
       article_id INTEGER,
       description TEXT DEFAULT '',
+      caption TEXT DEFAULT '',
+      photographer TEXT DEFAULT '',
+      copyright_holder TEXT DEFAULT '',
       attribution TEXT DEFAULT '',
+      license_info TEXT DEFAULT '',
+      verification_status TEXT DEFAULT 'verified',
       created_at TEXT NOT NULL
     );
   `);
@@ -252,39 +262,48 @@ function seedDefaults(db: DatabaseSync) {
     );
   }
 
-  // Seed verified public RSS feeds if empty
-  const rssCount = db.prepare("SELECT COUNT(*) as cnt FROM rss_sources").get() as { cnt: number };
-  if (rssCount.cnt === 0) {
-    const insertRss = db.prepare(`
-      INSERT OR IGNORE INTO rss_sources (name, url, category_slug, source_type, is_active, sync_interval_minutes)
-      VALUES (?, ?, ?, 'rss', 1, ?)
-    `);
+  // Fix broken The Hindu Telangana URL and ensure all 20+ categories have active RSS feeds
+  db.prepare(
+    "UPDATE rss_sources SET url = 'https://www.thehindu.com/news/national/telangana/feeder/default.rss', last_error = '' WHERE name = 'The Hindu - Telangana' AND last_status = 'error'"
+  ).run();
 
-    const defaultFeeds: Array<[string, string, string, number]> = [
-      ["Google News - India Breaking", "https://news.google.com/rss/headlines/section/TOPIC/NATION?hl=en-IN&gl=IN&ceid=IN:en", "india", 5],
-      ["Google News - Andhra Pradesh", "https://news.google.com/rss/search?q=Andhra+Pradesh+OR+Amaravati+OR+Visakhapatnam+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "andhra-pradesh", 10],
-      ["The Hindu - Andhra Pradesh", "https://www.thehindu.com/news/states/andhra-pradesh/feeder/default.rss", "andhra-pradesh", 15],
-      ["Google News - Telangana & Hyderabad", "https://news.google.com/rss/search?q=Telangana+OR+Hyderabad+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "telangana", 10],
-      ["The Hindu - Telangana", "https://www.thehindu.com/news/states/telangana/feeder/default.rss", "telangana", 15],
-      ["The Hindu - National", "https://www.thehindu.com/news/national/feeder/default.rss", "india", 15],
-      ["BBC News - World", "https://feeds.bbci.co.uk/news/world/rss.xml", "world", 15],
-      ["Google News - Indian Politics", "https://news.google.com/rss/search?q=India+Politics+Parliament+Cabinet+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "politics", 15],
-      ["BBC News - Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "business", 15],
-      ["Google News - India Business & Markets", "https://news.google.com/rss/search?q=Sensex+Nifty+RBI+India+startups+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "business", 15],
-      ["BBC News - Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "technology", 15],
-      ["Google News - AI & Tech", "https://news.google.com/rss/search?q=Artificial+Intelligence+technology+launch+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "technology", 20],
-      ["Google News - Tollywood & Telugu Cinema", "https://news.google.com/rss/search?q=Tollywood+OR+Telugu+cinema+OR+Telugu+movie+when:3d&hl=en-IN&gl=IN&ceid=IN:en", "tollywood", 15],
-      ["Google News - Entertainment", "https://news.google.com/rss/headlines/section/TOPIC/ENTERTAINMENT?hl=en-IN&gl=IN&ceid=IN:en", "entertainment", 20],
-      ["The Hindu - Sport", "https://www.thehindu.com/sport/feeder/default.rss", "sports", 15],
-      ["BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", "sports", 15],
-      ["The Hindu - Education", "https://www.thehindu.com/education/feeder/default.rss", "education", 30],
-      ["Google News - Jobs & Exams India", "https://news.google.com/rss/search?q=APPSC+OR+TSPSC+OR+UPSC+OR+exam+results+notification+when:3d&hl=en-IN&gl=IN&ceid=IN:en", "education", 20],
-      ["BBC News - Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "health", 30],
-      ["The Hindu - Life & Style", "https://www.thehindu.com/life-and-style/feeder/default.rss", "lifestyle", 30],
-    ];
+  const insertRss = db.prepare(`
+    INSERT OR IGNORE INTO rss_sources (name, url, category_slug, source_type, is_active, sync_interval_minutes)
+    VALUES (?, ?, ?, 'rss', 1, ?)
+  `);
 
-    for (const [name, url, category, interval] of defaultFeeds) {
-      insertRss.run(name, url, category, interval);
-    }
+  const defaultFeeds: Array<[string, string, string, number]> = [
+    ["Google News - India Breaking", "https://news.google.com/rss/headlines/section/TOPIC/NATION?hl=en-IN&gl=IN&ceid=IN:en", "india", 5],
+    ["Google News - Andhra Pradesh", "https://news.google.com/rss/search?q=Andhra+Pradesh+OR+Amaravati+OR+Visakhapatnam+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "andhra-pradesh", 10],
+    ["The Hindu - Andhra Pradesh", "https://www.thehindu.com/news/states/andhra-pradesh/feeder/default.rss", "andhra-pradesh", 15],
+    ["Google News - Telangana & Hyderabad", "https://news.google.com/rss/search?q=Telangana+OR+Hyderabad+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "telangana", 10],
+    ["The Hindu - Telangana", "https://www.thehindu.com/news/national/telangana/feeder/default.rss", "telangana", 15],
+    ["The Hindu - National", "https://www.thehindu.com/news/national/feeder/default.rss", "india", 15],
+    ["BBC News - World", "https://feeds.bbci.co.uk/news/world/rss.xml", "world", 15],
+    ["Google News - Indian Politics", "https://news.google.com/rss/search?q=India+Politics+Parliament+Cabinet+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "politics", 15],
+    ["BBC News - Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "business", 15],
+    ["Google News - India Business & Markets", "https://news.google.com/rss/search?q=Sensex+Nifty+RBI+India+startups+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "business", 15],
+    ["BBC News - Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "technology", 15],
+    ["Google News - AI & Tech", "https://news.google.com/rss/search?q=Artificial+Intelligence+technology+launch+when:2d&hl=en-IN&gl=IN&ceid=IN:en", "technology", 20],
+    ["BBC News - Science & Environment", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "science", 20],
+    ["The Hindu - Science", "https://www.thehindu.com/sci-tech/science/feeder/default.rss", "science", 20],
+    ["Google News - Tollywood & Telugu Cinema", "https://news.google.com/rss/search?q=Tollywood+OR+Telugu+cinema+OR+Telugu+movie+when:3d&hl=en-IN&gl=IN&ceid=IN:en", "tollywood", 15],
+    ["The Hindu - Entertainment", "https://www.thehindu.com/entertainment/feeder/default.rss", "entertainment", 20],
+    ["The Hindu - Sport", "https://www.thehindu.com/sport/feeder/default.rss", "sports", 15],
+    ["BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", "sports", 15],
+    ["Google News - Cricket India", "https://news.google.com/rss/search?q=Cricket+India+BCCI+IPL+Test+match+when:3d&hl=en-IN&gl=IN&ceid=IN:en", "cricket", 15],
+    ["The Hindu - Education", "https://www.thehindu.com/education/feeder/default.rss", "education", 30],
+    ["Google News - Jobs & Exams India", "https://news.google.com/rss/search?q=APPSC+OR+TSPSC+OR+UPSC+OR+exam+results+notification+when:3d&hl=en-IN&gl=IN&ceid=IN:en", "education", 20],
+    ["BBC News - Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "health", 30],
+    ["Google News - Environment & Climate India", "https://news.google.com/rss/search?q=climate+environment+wildlife+monsoon+India+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "environment", 30],
+    ["The Hindu - Life & Style", "https://www.thehindu.com/life-and-style/feeder/default.rss", "lifestyle", 30],
+    ["Google News - Travel & Tourism India", "https://news.google.com/rss/search?q=India+tourism+travel+heritage+when:5d&hl=en-IN&gl=IN&ceid=IN:en", "travel", 30],
+    ["The Hindu - Opinion", "https://www.thehindu.com/opinion/feeder/default.rss", "opinion", 30],
+    ["Google News - India Explainers", "https://news.google.com/rss/search?q=explained+explainer+India+policy+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "explainers", 30],
+    ["Google News - In-Depth Analysis India", "https://news.google.com/rss/search?q=analysis+investigation+special+report+India+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "in-depth", 30],
+  ];
+
+  for (const [name, url, category, interval] of defaultFeeds) {
+    insertRss.run(name, url, category, interval);
   }
 }

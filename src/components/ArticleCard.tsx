@@ -28,7 +28,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <Link href={`/article/${article.slug}`} className="block">
+          <Link href={`/news/${article.slug}`} className="block">
             <h3 className="text-sm font-bold text-foreground group-hover:text-brand transition-colors leading-snug line-clamp-2">
               {article.title}
             </h3>
@@ -49,7 +49,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
     return (
       <article className="group flex gap-3 py-3 border-b border-border last:border-b-0">
         <Link
-          href={`/article/${article.slug}`}
+          href={`/news/${article.slug}`}
           className="relative w-24 h-18 sm:w-28 sm:h-20 shrink-0 overflow-hidden bg-surface rounded-xs"
         >
           <img
@@ -74,7 +74,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
             >
               {categoryLabel}
             </Link>
-            <Link href={`/article/${article.slug}`} className="block mt-0.5">
+            <Link href={`/news/${article.slug}`} className="block mt-0.5">
               <h3 className="text-sm font-bold text-foreground group-hover:text-brand transition-colors leading-snug line-clamp-2">
                 {article.title}
               </h3>
@@ -99,7 +99,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
     return (
       <article className="group flex flex-col bg-background border border-border rounded-xs overflow-hidden">
         <Link
-          href={`/article/${article.slug}`}
+          href={`/news/${article.slug}`}
           className="relative aspect-16/9 w-full overflow-hidden bg-surface"
         >
           <img
@@ -131,8 +131,8 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
                 {timeLabel}
               </span>
             </div>
-            <Link href={`/article/${article.slug}`}>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-foreground group-hover:text-brand transition-colors leading-tight">
+            <Link href={`/news/${article.slug}`}>
+              <h2 className="font-serif text-[30px] sm:text-[38px] lg:text-[42px] font-semibold text-foreground group-hover:text-brand transition-colors leading-[1.15]">
                 {article.title}
               </h2>
             </Link>
@@ -145,7 +145,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
               {article.author_name} • {article.source_name}
             </span>
             <Link
-              href={`/article/${article.slug}`}
+              href={`/news/${article.slug}`}
               className="font-bold text-brand hover:underline"
             >
               Read Full Story →
@@ -159,7 +159,7 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
   return (
     <article className="group flex flex-col bg-background border border-border rounded-xs overflow-hidden h-full">
       <Link
-        href={`/article/${article.slug}`}
+        href={`/news/${article.slug}`}
         className="relative aspect-16/9 w-full overflow-hidden bg-surface"
       >
         <img
@@ -183,8 +183,8 @@ export function ArticleCard({ article, variant = "standard", rank }: ArticleCard
               {categoryLabel}
             </Link>
           </div>
-          <Link href={`/article/${article.slug}`}>
-            <h3 className="font-serif text-base sm:text-lg font-bold text-foreground group-hover:text-brand transition-colors leading-snug line-clamp-2">
+          <Link href={`/news/${article.slug}`}>
+            <h3 className="font-serif text-[17px] sm:text-[19px] font-semibold text-foreground group-hover:text-brand transition-colors leading-snug line-clamp-2">
               {article.title}
             </h3>
           </Link>

@@ -16,16 +16,18 @@ export const metadata: Metadata = {
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; dateRange?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; region?: string; dateRange?: string }>;
 }) {
   const params = await searchParams;
   const query = (params.q || "").trim();
   const category = params.category || "all";
+  const region = params.region || "all";
   const dateRange = params.dateRange || "all";
 
   const { articles, total } = searchArticles({
     query,
     category,
+    region,
     dateRange,
     limit: 24,
     offset: 0,
@@ -34,23 +36,23 @@ export default async function SearchPage({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="bg-surface border border-border rounded-xs p-5">
-        <h1 className="font-serif text-2xl sm:text-3xl font-extrabold text-foreground mb-4">
+        <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-foreground mb-4">
           Search Tollyleaf Archives
         </h1>
 
         <form action="/search" method="GET" className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-6 relative">
+          <div className="md:col-span-5 relative">
             <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               name="q"
               defaultValue={query}
-              placeholder="Search headlines, keywords, AP, Telangana, Tollywood..."
+              placeholder="Search headlines, keywords, districts..."
               className="w-full pl-9 pr-3 py-2.5 rounded-xs bg-background border border-border text-sm text-foreground focus:outline-none focus:border-brand"
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <select
               name="category"
               defaultValue={category}
@@ -62,6 +64,20 @@ export default async function SearchPage({
                   {c.name}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <select
+              name="region"
+              defaultValue={region}
+              className="w-full px-3 py-2.5 rounded-xs bg-background border border-border text-sm text-foreground focus:outline-none focus:border-brand"
+            >
+              <option value="all">All Regions</option>
+              <option value="andhra-pradesh">Andhra Pradesh</option>
+              <option value="telangana">Telangana</option>
+              <option value="india">India</option>
+              <option value="international">World / International</option>
             </select>
           </div>
 

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import Parser from "rss-parser";
 import { getDb } from "./db";
-import { CATEGORY_FALLBACK_IMAGES, CATEGORY_IMAGE_POOLS } from "./constants";
+import { CATEGORY_FALLBACK_IMAGES } from "./constants";
 import { extractFullArticleFromUrl } from "./article-extractor";
 import { buildStructuredTollyleafArticle } from "./article-pipeline";
 import {
@@ -221,53 +221,12 @@ async function fetchUniqueWikiImage(
 }
 
 function pickLeastUsedImage(
-  db: ReturnType<typeof getDb>,
+  _db: ReturnType<typeof getDb>,
   category: string,
   title: string,
   seed: string
 ): string {
-  const topicMatches: string[] = [];
-  for (const [rx, urls] of TOPIC_PHOTO_RULES) {
-    if (rx.test(title)) {
-      topicMatches.push(...urls);
-    }
-  }
-
-  const categoryPool = CATEGORY_IMAGE_POOLS[category] || [];
-  const allPool = Array.from(
-    new Set([
-      ...topicMatches,
-      ...categoryPool,
-      ...Object.values(CATEGORY_IMAGE_POOLS).flat(),
-    ])
-  );
-
-  if (allPool.length === 0) {
-    return `/api/placeholder/${category}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
-  }
-
-  const counts = new Map<string, number>();
-  const rows = db
-    .prepare("SELECT image_url, COUNT(*) as cnt FROM articles GROUP BY image_url")
-    .all() as Array<{ image_url: string; cnt: number }>;
-  for (const r of rows) {
-    const base = r.image_url.split("&sig=")[0];
-    counts.set(base, (counts.get(base) || 0) + r.cnt);
-  }
-
-  // Pick the least-used photo from topicMatches -> categoryPool -> allPool
-  let bestUrl = allPool[0];
-  let bestCount = Infinity;
-  for (const url of allPool) {
-    const c = counts.get(url) || 0;
-    if (c < bestCount) {
-      bestCount = c;
-      bestUrl = url;
-    }
-    if (c === 0) break;
-  }
-
-  return `${bestUrl}&sig=${encodeURIComponent(seed.slice(0, 8))}`;
+  return `/api/placeholder/${category}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
 }
 
 function extractRssImage(item: CustomRssItem): string | null {
@@ -299,24 +258,37 @@ function extractRssImage(item: CustomRssItem): string | null {
 }
 
 export function classifyCategory(title: string, summary: string, defaultCategory: string): string {
+  if (["opinion", "explainers", "in-depth", "travel", "cricket", "science", "environment", "entertainment"].includes(defaultCategory)) {
+    return defaultCategory;
+  }
+
   const text = `${title} ${summary}`.toLowerCase();
 
   if (/\b(tollywood|telugu cinema|telugu film|mahesh babu|prabhas|allu arjun|jr ntr|ram charan|rajamouli|chiranjeevi|pawan kalyan|nani)\b/.test(text)) {
     return "tollywood";
   }
-  if (/\b(andhra pradesh|amaravati|visakhapatnam|vizag|vijayawada|tirupati|guntur|kurnool|nellore|rajahmundry|chandrababu|jagan|appsc)\b/.test(text)) {
+  if (/\b(andhra pradesh|amaravati|visakhapatnam|vizag|vijayawada|tirupati|guntur|kurnool|nellore|rajahmundry|chandrababu|jagan|appsc|prakasam|anantapur|kadapa)\b/.test(text)) {
     return "andhra-pradesh";
   }
-  if (/\b(telangana|hyderabad|secunderabad|warangal|karimnagar|nizamabad|khammam|revanth reddy|ktr|tspsc|charminar|hitec city)\b/.test(text)) {
+  if (/\b(telangana|hyderabad|secunderabad|warangal|karimnagar|nizamabad|khammam|nalgonda|revanth reddy|ktr|tspsc|charminar|hitec city)\b/.test(text)) {
     return "telangana";
   }
   if (/\b(appsc|tspsc|upsc|ssc|neet|jee|eamcet|eapcet|scholarship|university|exam result|hall ticket|recruitment notification)\b/.test(text)) {
     return "education";
   }
-  if (/\b(cricket|ipl|bcci|kohli|rohit|bumrah|badminton|pv sindhu|tennis|football|fifa|olympics|test match)\b/.test(text)) {
+  if (/\b(cricket|ipl|bcci|kohli|rohit|bumrah|test match|odi|t20|wicket)\b/.test(text)) {
+    return "cricket";
+  }
+  if (/\b(badminton|pv sindhu|tennis|football|fifa|olympics|athletics|hockey)\b/.test(text)) {
     return "sports";
   }
-  if (/\b(artificial intelligence|openai|gemini|chatgpt|cybersecurity|software|semiconductor|apple|google|microsoft|startup|isro)\b/.test(text)) {
+  if (/\b(climate change|global warming|wildlife|monsoon|deforestation|renewable energy|carbon emissions|pollution)\b/.test(text)) {
+    return "environment";
+  }
+  if (/\b(isro|nasa|space mission|astronomy|quantum|physics|biology|scientific research|telescope)\b/.test(text)) {
+    return "science";
+  }
+  if (/\b(artificial intelligence|openai|gemini|chatgpt|cybersecurity|software|semiconductor|apple|google|microsoft|startup)\b/.test(text)) {
     return "technology";
   }
   if (/\b(sensex|nifty|rbi|reserve bank|stock market|ipo|gdp|inflation|rupee|mutual fund|quarterly results)\b/.test(text)) {
@@ -450,7 +422,14 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
       let skipped = 0;
 
       try {
-        const feed = await parser.parseURL(source.url);
+        let feed;
+        try {
+          feed = await parser.parseURL(source.url);
+        } catch {
+          // Retry once on transient network error
+          await new Promise((r) => setTimeout(r, 800));
+          feed = await parser.parseURL(source.url);
+        }
         const items = (feed.items || []).slice(0, 12);
 
         for (const item of items) {
