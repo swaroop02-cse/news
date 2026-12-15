@@ -13,7 +13,7 @@ interface ArticleCardProps {
 }
 
 export function ArticleCard({ article, variant = "standard", rank }: ArticleCardProps) {
-  const fallback = `/api/placeholder/${article.category_slug}?v=${article.id}`;
+  const fallback = `/api/placeholder/${article.category_slug}?v=${article.id}&t=${encodeURIComponent(article.title.slice(0, 65))}`;
   const [imgSrc, setImgSrc] = useState(article.image_url || fallback);
 
   const categoryLabel = getCategoryName(article.category_slug);

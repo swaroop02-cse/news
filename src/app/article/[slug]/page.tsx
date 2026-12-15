@@ -189,7 +189,7 @@ export default async function ArticlePage({
             <div className="aspect-16/9 w-full overflow-hidden rounded-xs bg-surface border border-border">
               <ArticleHeroImage
                 src={featuredImage}
-                fallback={`/api/placeholder/${article.category_slug}?v=${article.id}`}
+                fallback={`/api/placeholder/${article.category_slug}?v=${article.id}&t=${encodeURIComponent(article.title.slice(0, 65))}`}
                 alt={article.title}
               />
             </div>

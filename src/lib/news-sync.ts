@@ -84,14 +84,19 @@ export function computeTitleHash(title: string): string {
   return crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 24);
 }
 
-function pickLeastUsedImage(db: ReturnType<typeof getDb>, category: string): string {
+function pickLeastUsedImage(
+  db: ReturnType<typeof getDb>,
+  category: string,
+  title: string,
+  seed: string
+): string {
   const categoryPool = CATEGORY_IMAGE_POOLS[category] || [];
   const allPool = Array.from(
     new Set([...categoryPool, ...Object.values(CATEGORY_IMAGE_POOLS).flat()])
   );
 
   if (allPool.length === 0) {
-    return CATEGORY_FALLBACK_IMAGES[category] || CATEGORY_FALLBACK_IMAGES.latest;
+    return `/api/placeholder/${category}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
   }
 
   const counts = new Map<string, number>();
@@ -102,27 +107,24 @@ function pickLeastUsedImage(db: ReturnType<typeof getDb>, category: string): str
     counts.set(r.image_url, r.cnt);
   }
 
-  // Prefer unused or least-used image from categoryPool first, then allPool
+  // Prefer unused image from categoryPool first, then allPool
   const ordered = [...categoryPool, ...allPool.filter((u) => !categoryPool.includes(u))];
-  let bestUrl = ordered[0];
-  let bestCount = Infinity;
-
   for (const url of ordered) {
-    const c = counts.get(url) || 0;
-    if (c === 0) return url;
-    if (c < bestCount) {
-      bestCount = c;
-      bestUrl = url;
+    if ((counts.get(url) || 0) === 0) {
+      return url;
     }
   }
 
-  return bestUrl;
+  // All curated photos are already used once — generate a unique editorial SVG card
+  return `/api/placeholder/${category}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
 }
 
 function extractImageUrl(
   item: CustomRssItem,
   fallbackCategory: string,
-  db?: ReturnType<typeof getDb>
+  db?: ReturnType<typeof getDb>,
+  title = "",
+  seed = "0"
 ): string {
   if (item.enclosure?.url && (!item.enclosure.type || item.enclosure.type.startsWith("image"))) {
     return item.enclosure.url;
@@ -149,10 +151,10 @@ function extractImageUrl(
   }
 
   if (db) {
-    return pickLeastUsedImage(db, fallbackCategory);
+    return pickLeastUsedImage(db, fallbackCategory, title, seed);
   }
 
-  return CATEGORY_FALLBACK_IMAGES[fallbackCategory] || CATEGORY_FALLBACK_IMAGES.latest;
+  return `/api/placeholder/${fallbackCategory}?v=${encodeURIComponent(seed)}&t=${encodeURIComponent(title.slice(0, 65))}`;
 }
 
 export function classifyCategory(title: string, summary: string, defaultCategory: string): string {
@@ -325,7 +327,7 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
               : rawSummary || `${title} — Read the full report and verified updates on Tollyleaf.`;
 
           const categorySlug = classifyCategory(title, summary, source.category_slug);
-          const imageUrl = extractImageUrl(item, categorySlug, db);
+          const imageUrl = extractImageUrl(item, categorySlug, db, title, titleHash);
 
           const sourceLabel =
             (typeof item.source === "object" ? item.source?._ : item.source) ||
