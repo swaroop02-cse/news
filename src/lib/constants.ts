@@ -156,6 +156,7 @@ export const MORE_NAV_CATEGORIES: NavCategory[] = [
   { name: "Environment", slug: "environment", href: "/environment", description: "Climate, monsoon, conservation & energy." },
   { name: "Lifestyle", slug: "lifestyle", href: "/lifestyle", description: "Culture, food, architecture & modern living." },
   { name: "Travel", slug: "travel", href: "/travel", description: "Destinations, heritage & tourism." },
+  { name: "Automobile", slug: "automobile", href: "/automobile", description: "EVs, cars, bikes, mobility & industry launches." },
   { name: "Opinion", slug: "opinion", href: "/opinion", description: "Editorial columns, commentary & perspectives." },
   { name: "Explainers", slug: "explainers", href: "/explainers", description: "Clear context on complex policy & global events." },
   { name: "In-Depth", slug: "in-depth", href: "/in-depth", description: "Long-form investigations and special reports." },

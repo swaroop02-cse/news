@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import { Camera } from "lucide-react";
 import { getDb } from "@/lib/db";
 import type { ArticleRecord } from "@/lib/articles";
-import { ArticleCard } from "@/components/ArticleCard";
+import { PhotoGalleryClient } from "@/components/PhotoGalleryClient";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Photo Stories & Visual Journalism",
-  description: "Editorial photography and visual dispatches across India, Andhra Pradesh, Telangana, and the World.",
+  title: "Photo Gallery & Visual Journalism",
+  description:
+    "Editorial photography across India, Andhra Pradesh, Telangana, World, Sports, and Technology.",
 };
 
 export default function PhotoStoriesPage() {
@@ -20,30 +21,26 @@ export default function PhotoStoriesPage() {
         `SELECT * FROM articles
          WHERE status = 'published' AND image_url LIKE 'http%'
          ORDER BY published_at DESC
-         LIMIT 24`
+         LIMIT 60`
       )
       .all() as ArticleRecord[]
   ).map((r) => ({ ...r }));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="border-b border-border pb-4 flex items-center gap-3">
-        <Camera className="w-8 h-8 text-brand shrink-0" />
+      <div className="bg-[#0B1F24] text-white rounded-xs p-6 flex items-center gap-4 border-b-4 border-[#62B82F]">
+        <Camera className="w-9 h-9 text-[#62B82F] shrink-0" />
         <div>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-foreground">
-            Photo Stories & Visual Journalism
+          <h1 className="font-serif text-3xl sm:text-4xl font-semibold">
+            TOLLYLEAF Photo Gallery
           </h1>
-          <p className="text-sm text-muted">
-            Verified editorial photographs with story context and source credits.
+          <p className="text-sm text-white/80 mt-1">
+            Verified editorial photographs with captions, photographer credits, and full-screen viewing.
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {articles.map((article) => (
-          <ArticleCard key={article.id} article={article} variant="standard" />
-        ))}
-      </div>
+      <PhotoGalleryClient initialPhotos={articles} />
     </div>
   );
 }

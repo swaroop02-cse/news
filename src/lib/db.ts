@@ -302,6 +302,7 @@ function seedDefaults(db: DatabaseSync) {
     ["Google News - Environment & Climate India", "https://news.google.com/rss/search?q=climate+environment+wildlife+monsoon+India+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "environment", 30],
     ["The Hindu - Life & Style", "https://www.thehindu.com/life-and-style/feeder/default.rss", "lifestyle", 30],
     ["Google News - Travel & Tourism India", "https://news.google.com/rss/search?q=India+tourism+travel+heritage+when:5d&hl=en-IN&gl=IN&ceid=IN:en", "travel", 30],
+    ["Google News - Automobile & EV India", "https://news.google.com/rss/search?q=India+automobile+electric+vehicle+car+launch+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "automobile", 30],
     ["The Hindu - Opinion", "https://www.thehindu.com/opinion/feeder/default.rss", "opinion", 30],
     ["Google News - India Explainers", "https://news.google.com/rss/search?q=explained+explainer+India+policy+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "explainers", 30],
     ["Google News - In-Depth Analysis India", "https://news.google.com/rss/search?q=analysis+investigation+special+report+India+when:4d&hl=en-IN&gl=IN&ceid=IN:en", "in-depth", 30],

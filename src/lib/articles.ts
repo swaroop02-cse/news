@@ -269,6 +269,32 @@ export function getRelatedArticles(categorySlug: string, excludeId: number, limi
   );
 }
 
+export function getAdjacentArticles(
+  articleId: number,
+  categorySlug: string
+): { previous: { slug: string; title: string } | null; next: { slug: string; title: string } | null } {
+  const db = getDb();
+  const prev = db
+    .prepare(
+      `SELECT slug, title FROM articles
+       WHERE status = 'published' AND category_slug = ? AND id < ?
+       ORDER BY id DESC LIMIT 1`
+    )
+    .get(categorySlug, articleId) as { slug: string; title: string } | undefined;
+  const next = db
+    .prepare(
+      `SELECT slug, title FROM articles
+       WHERE status = 'published' AND category_slug = ? AND id > ?
+       ORDER BY id ASC LIMIT 1`
+    )
+    .get(categorySlug, articleId) as { slug: string; title: string } | undefined;
+
+  return {
+    previous: prev ? { ...prev } : null,
+    next: next ? { ...next } : null,
+  };
+}
+
 export function searchArticles(params: {
   query?: string;
   category?: string;

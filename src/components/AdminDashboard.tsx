@@ -108,6 +108,9 @@ export function AdminDashboard({
   const [isFeatured, setIsFeatured] = useState(false);
   const [isEditorsPick, setIsEditorsPick] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [imageCredit, setImageCredit] = useState("");
+  const [regionState, setRegionState] = useState("");
 
   // Banner Form
   const [bannerHeadline, setBannerHeadline] = useState("");
@@ -148,6 +151,9 @@ export function AdminDashboard({
     setIsBreaking(false);
     setIsFeatured(false);
     setIsEditorsPick(false);
+    setImageCredit("");
+    setRegionState("");
+    setShowPreview(false);
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -180,6 +186,8 @@ export function AdminDashboard({
       summary,
       content,
       image_url: imageUrl,
+      image_credit: imageCredit,
+      state: regionState,
       video_url: videoUrl,
       category_slug: categorySlug,
       status: articleStatus,
@@ -225,6 +233,8 @@ export function AdminDashboard({
     setIsBreaking(a.is_breaking === 1);
     setIsFeatured(a.is_featured === 1);
     setIsEditorsPick(a.is_editors_pick === 1);
+    setImageCredit(a.image_credit || "");
+    setRegionState(a.state || "");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -641,13 +651,55 @@ export function AdminDashboard({
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xs bg-[#258A35] hover:bg-[#14532D] text-white text-xs font-bold uppercase tracking-wider transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              {editingId ? "Update Story" : "Save Story"}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xs bg-[#258A35] hover:bg-[#14532D] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                {editingId ? "Update Story" : "Save Story"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPreview((p) => !p)}
+                className="px-4 py-2.5 rounded-xs border border-border bg-background text-xs font-bold uppercase tracking-wider hover:border-brand transition-colors"
+              >
+                {showPreview ? "Hide Preview" : "Preview Before Publishing"}
+              </button>
+            </div>
+
+            {showPreview && (
+              <div className="mt-4 p-5 rounded-xs bg-background border-2 border-[#258A35]/40 space-y-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-brand">
+                  Live Editorial Preview • {getCategoryName(categorySlug)}
+                  {regionState ? ` • ${regionState}` : ""}
+                </div>
+                <h3 className="font-serif text-2xl font-bold text-foreground">
+                  {title || "Headline preview..."}
+                </h3>
+                {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+                {imageUrl && (
+                  <figure>
+                    <img
+                      src={imageUrl}
+                      alt={title || "Preview"}
+                      className="w-full max-h-72 object-cover rounded-xs border border-border"
+                    />
+                    {imageCredit && (
+                      <figcaption className="text-[11px] text-muted mt-1">
+                        Credit: {imageCredit}
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
+                <p className="text-sm font-semibold text-foreground/90 border-l-4 border-[#258A35] pl-3">
+                  {summary || "Summary preview..."}
+                </p>
+                <div className="text-sm text-foreground/85 whitespace-pre-line leading-relaxed">
+                  {content || "Full article body preview..."}
+                </div>
+              </div>
+            )}
           </form>
 
           {/* Article Management Table */}

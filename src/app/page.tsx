@@ -361,25 +361,33 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Section 15: In-Depth, Explainers & Visual Journalism */}
-      <section aria-label="In-Depth and Visual Journalism" className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-foreground/15 pb-2.5">
-          <h2 className="font-serif text-[22px] sm:text-[26px] font-bold tracking-tight text-foreground">
-            In-Depth, Explainers & Visual Journalism
-          </h2>
+      {/* Section 15: In-Depth, Explainers & Visual Journalism (Dark Cinematic Teal Feature Band) */}
+      <section
+        aria-label="In-Depth and Visual Journalism"
+        className="bg-[#0B1F24] text-white rounded-xs p-5 sm:p-6 space-y-6 border-t-4 border-[#62B82F]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-3">
+          <div>
+            <h2 className="font-serif text-[22px] sm:text-[26px] font-bold tracking-tight text-white">
+              In-Depth, Explainers & Visual Journalism
+            </h2>
+            <p className="text-xs text-white/75 mt-0.5">
+              Special reports, verified explainers, photo stories, and video dispatches
+            </p>
+          </div>
           <div className="flex items-center gap-4 text-xs font-bold">
-            <Link href="/photo-stories" className="inline-flex items-center gap-1 text-brand hover:underline">
+            <Link href="/photo-stories" className="inline-flex items-center gap-1 text-[#62B82F] hover:underline">
               <Camera className="w-3.5 h-3.5" />
-              Photo Stories
+              Photo Gallery
             </Link>
-            <Link href="/videos" className="inline-flex items-center gap-1 text-brand hover:underline">
+            <Link href="/videos" className="inline-flex items-center gap-1 text-[#62B82F] hover:underline">
               <PlayCircle className="w-3.5 h-3.5" />
               Video News
             </Link>
           </div>
         </div>
         {indepthExplainers.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-foreground">
             {indepthExplainers.map((a) => (
               <ArticleCard key={a.id} article={a} variant="standard" />
             ))}

@@ -14,6 +14,7 @@ import {
   History,
 } from "lucide-react";
 import {
+  getAdjacentArticles,
   getArticleBySlug,
   getRelatedArticles,
   getTrendingArticles,
@@ -89,6 +90,7 @@ export default async function ArticlePage({
 
   const categoryName = getCategoryName(article.category_slug);
   const related = getRelatedArticles(article.category_slug, article.id, 4);
+  const adjacent = getAdjacentArticles(article.id, article.category_slug);
   const trending = getTrendingArticles(5);
   const featuredImage =
     article.image_url ||
@@ -376,17 +378,37 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Full Detailed Article Body with Subheadings */}
-          <div className="space-y-5 text-base sm:text-[18px] leading-[1.8] text-foreground/95 font-serif">
+          {/* Full Detailed Article Body with Subheadings & Section Supporting Image */}
+          <div className="space-y-5 text-[17px] sm:text-[18px] leading-[1.78] text-foreground/95 font-sans">
             {blocks.map((block, index) => {
               if (block.startsWith("## ")) {
+                const subheadingCount = blocks
+                  .slice(0, index + 1)
+                  .filter((b) => b.startsWith("## ")).length;
+                const supportingImg =
+                  subheadingCount === 2 && relatedImages.length > 0 ? relatedImages[0] : null;
                 return (
-                  <h2
-                    key={index}
-                    className="font-sans text-xl sm:text-2xl font-black text-foreground pt-4 border-t border-border/70 tracking-tight"
-                  >
-                    {block.replace(/^##\s+/, "")}
-                  </h2>
+                  <React.Fragment key={index}>
+                    <h2 className="font-serif text-[22px] sm:text-[26px] font-bold text-foreground pt-5 border-t border-border/70 tracking-tight">
+                      {block.replace(/^##\s+/, "")}
+                    </h2>
+                    {supportingImg && (
+                      <figure className="my-4">
+                        <div className="aspect-16/9 overflow-hidden rounded-xs border border-border bg-surface">
+                          <img
+                            src={supportingImg}
+                            alt={`${article.title} supporting visual`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover object-[center_20%]"
+                          />
+                        </div>
+                        <figcaption className="mt-1.5 text-xs text-muted">
+                          Supporting visual • Credit: {article.image_credit || article.source_name}
+                        </figcaption>
+                      </figure>
+                    )}
+                  </React.Fragment>
                 );
               }
               return <p key={index}>{block}</p>;
@@ -491,6 +513,43 @@ export default async function ArticlePage({
               ))}
             </ul>
           </section>
+
+          {/* Previous / Next Story Navigation */}
+          {(adjacent.previous || adjacent.next) && (
+            <nav
+              aria-label="Previous and Next Articles"
+              className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4 pt-6 border-t border-border"
+            >
+              {adjacent.previous ? (
+                <Link
+                  href={`/news/${adjacent.previous.slug}`}
+                  className="p-3.5 rounded-xs bg-surface border border-border hover:border-brand transition-colors"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-wider text-muted">
+                    ← Previous in {categoryName}
+                  </div>
+                  <div className="mt-1 font-serif text-sm font-semibold text-foreground line-clamp-2">
+                    {adjacent.previous.title}
+                  </div>
+                </Link>
+              ) : (
+                <div />
+              )}
+              {adjacent.next && (
+                <Link
+                  href={`/news/${adjacent.next.slug}`}
+                  className="p-3.5 rounded-xs bg-surface border border-border hover:border-brand transition-colors text-right"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-wider text-muted">
+                    Next in {categoryName} →
+                  </div>
+                  <div className="mt-1 font-serif text-sm font-semibold text-foreground line-clamp-2">
+                    {adjacent.next.title}
+                  </div>
+                </Link>
+              )}
+            </nav>
+          )}
 
           {/* Related Stories */}
           {related.length > 0 && (
