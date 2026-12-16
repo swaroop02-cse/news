@@ -24,7 +24,9 @@ import { formatFullDateTime, getCategoryName } from "@/lib/format";
 import { extractFullArticleFromUrl } from "@/lib/article-extractor";
 import { buildStructuredTollyleafArticle } from "@/lib/article-pipeline";
 import { ensureInitialNewsSync } from "@/lib/news-sync";
+import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { Lock } from "lucide-react";
 import { ArticleActions } from "@/components/ArticleActions";
 import { ArticleCard } from "@/components/ArticleCard";
 import { ArticleHeroImage } from "@/components/ArticleHeroImage";
@@ -92,6 +94,9 @@ export default async function ArticlePage({
   if (!article) {
     notFound();
   }
+
+  const currentUser = await getCurrentUser();
+  const isAuthenticated = Boolean(currentUser);
 
   const categoryName = getCategoryName(article.category_slug);
   const related = getRelatedArticles(article.category_slug, article.id, 4);
@@ -368,8 +373,8 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Important Facts Box */}
-          {keyFacts.length > 0 && (
+          {/* Important Facts Box (Authenticated Customers Only) */}
+          {isAuthenticated && keyFacts.length > 0 && (
             <div className="mb-7 p-4 sm:p-5 rounded-xs bg-surface border border-border">
               <h2 className="text-xs font-black uppercase tracking-wider text-foreground mb-2.5 flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-brand" />
@@ -383,15 +388,17 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Full Detailed Article Body with Subheadings & Section Supporting Image */}
+          {/* Full Detailed Article Body (Server-side gated for guests -> preview only) */}
           <div className="space-y-5 text-[17px] sm:text-[18px] leading-[1.78] text-foreground/95 font-sans">
-            {blocks.map((block, index) => {
+            {(isAuthenticated ? blocks : blocks.slice(0, 2)).map((block, index) => {
               if (block.startsWith("## ")) {
                 const subheadingCount = blocks
                   .slice(0, index + 1)
                   .filter((b) => b.startsWith("## ")).length;
                 const supportingImg =
-                  subheadingCount === 2 && relatedImages.length > 0 ? relatedImages[0] : null;
+                  isAuthenticated && subheadingCount === 2 && relatedImages.length > 0
+                    ? relatedImages[0]
+                    : null;
                 return (
                   <React.Fragment key={index}>
                     <h2 className="font-serif text-[22px] sm:text-[26px] font-bold text-foreground pt-5 border-t border-border/70 tracking-tight">
@@ -420,8 +427,40 @@ export default async function ArticlePage({
             })}
           </div>
 
-          {/* Official Statements */}
-          {officialStatements.length > 0 && (
+          {!isAuthenticated && (
+            <section
+              aria-label="Member Access Required"
+              className="mt-8 p-6 sm:p-8 rounded-xs bg-[#0B1F24] text-white border-t-4 border-[#62B82F] space-y-4"
+            >
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xs bg-white/10 text-[#62B82F] text-[11px] font-black uppercase tracking-wider">
+                <Lock className="w-3.5 h-3.5" />
+                Free Reader Account
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-semibold text-white">
+                Continue Reading on TOLLYLEAF
+              </h2>
+              <p className="text-sm text-white/85 leading-relaxed max-w-2xl">
+                Enjoying this story? Sign in to Tollyleaf to read the complete article and access detailed reporting, exclusive insights, and the latest developments.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/news/${article.slug}`)}`}
+                  className="px-5 py-2.5 rounded-xs bg-[#258A35] hover:bg-[#62B82F] hover:text-[#111111] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href={`/login?mode=register&next=${encodeURIComponent(`/news/${article.slug}`)}`}
+                  className="px-5 py-2.5 rounded-xs bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Create Free Account
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {/* Official Statements (Authenticated Only) */}
+          {isAuthenticated && officialStatements.length > 0 && (
             <section className="mt-8 p-5 rounded-xs bg-surface border border-border space-y-3">
               <h2 className="text-xs font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
                 <Quote className="w-4 h-4 text-brand" />
@@ -441,8 +480,8 @@ export default async function ArticlePage({
             </section>
           )}
 
-          {/* Timeline of Developments */}
-          {timeline.length > 0 && (
+          {/* Timeline of Developments (Authenticated Only) */}
+          {isAuthenticated && timeline.length > 0 && (
             <section className="mt-8 p-5 rounded-xs bg-surface border border-border">
               <h2 className="text-xs font-black uppercase tracking-wider text-foreground mb-3 flex items-center gap-1.5">
                 <History className="w-4 h-4 text-brand" />
@@ -459,8 +498,8 @@ export default async function ArticlePage({
             </section>
           )}
 
-          {/* Developing Story Updates & Corrections */}
-          {(updateHistory.length > 0 || correctionHistory.length > 0) && (
+          {/* Developing Story Updates & Corrections (Authenticated Only) */}
+          {isAuthenticated && (updateHistory.length > 0 || correctionHistory.length > 0) && (
             <section className="mt-6 p-4 rounded-xs bg-surface border border-border space-y-2 text-xs">
               <h2 className="font-black uppercase tracking-wider text-foreground">
                 Updates & Revision Log
@@ -479,8 +518,8 @@ export default async function ArticlePage({
             </section>
           )}
 
-          {/* Related Images */}
-          {relatedImages.length > 0 && (
+          {/* Related Images (Authenticated Only) */}
+          {isAuthenticated && relatedImages.length > 0 && (
             <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
               {relatedImages.map((img, i) => (
                 <div key={i} className="aspect-16/9 overflow-hidden rounded-xs border border-border">
@@ -490,7 +529,8 @@ export default async function ArticlePage({
             </div>
           )}
 
-          {/* Separated Sources & References Section (No forced redirect) */}
+          {/* Separated Sources & References Section (Authenticated Only) */}
+          {isAuthenticated && (
           <section className="mt-8 p-5 rounded-xs bg-surface border border-border space-y-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-foreground">
               Sources & References
@@ -518,6 +558,7 @@ export default async function ArticlePage({
               ))}
             </ul>
           </section>
+          )}
 
           {/* Previous / Next Story Navigation */}
           {(adjacent.previous || adjacent.next) && (

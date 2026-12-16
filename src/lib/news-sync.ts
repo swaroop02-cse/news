@@ -435,7 +435,7 @@ export async function syncAllNews(options?: {
           await new Promise((r) => setTimeout(r, 800));
           feed = await parser.parseURL(source.url);
         }
-        const items = (feed.items || []).slice(0, 12);
+        const items = (feed.items || []).slice(0, fast ? 4 : 12);
 
         for (const item of items) {
           const rawTitle = item.title?.trim();
@@ -749,13 +749,33 @@ export async function ensureInitialNewsSync(): Promise<void> {
   };
   if (count.cnt === 0) {
     if (process.env.VERCEL) {
-      // Fast cold-start sync on Vercel: sync top 6 core feeds with 5s cap so SSR never times out
+      // Fast cold-start sync on Vercel: sync 1 representative feed per core homepage category
+      const coreCategories = [
+        "india",
+        "andhra-pradesh",
+        "telangana",
+        "world",
+        "business",
+        "technology",
+        "sports",
+        "cricket",
+        "tollywood",
+        "entertainment",
+        "education",
+        "health",
+        "lifestyle",
+      ];
+      const placeholders = coreCategories.map(() => "?").join(",");
       const coreSources = db
-        .prepare("SELECT id FROM rss_sources WHERE is_active = 1 ORDER BY sync_interval_minutes ASC LIMIT 6")
-        .all() as Array<{ id: number }>;
+        .prepare(
+          `SELECT MIN(id) as id FROM rss_sources
+           WHERE is_active = 1 AND category_slug IN (${placeholders})
+           GROUP BY category_slug`
+        )
+        .all(...coreCategories) as Array<{ id: number }>;
       await Promise.race([
         Promise.all(coreSources.map((s) => syncAllNews({ force: true, sourceId: s.id, fast: true }))),
-        new Promise((resolve) => setTimeout(resolve, 6000)),
+        new Promise((resolve) => setTimeout(resolve, 6500)),
       ]);
     } else {
       await syncAllNews({ force: true });

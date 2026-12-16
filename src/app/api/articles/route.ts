@@ -8,7 +8,21 @@ import { detectGeography } from "@/lib/article-pipeline";
 
 export const dynamic = "force-dynamic";
 
+function redactForGuest(articles: ReturnType<typeof getLatestArticles>, isAuthed: boolean) {
+  if (isAuthed) return articles;
+  return articles.map((a) => ({
+    ...a,
+    content: "",
+    key_facts: "[]",
+    background: "",
+    timeline: "[]",
+    official_statements: "[]",
+  }));
+}
+
 export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  const isAuthed = Boolean(user);
   const { searchParams } = new URL(request.url);
   const category = searchParams.get("category");
   const q = searchParams.get("q");
@@ -24,16 +38,25 @@ export async function GET(request: Request) {
       limit,
       offset,
     });
-    return NextResponse.json(res);
+    return NextResponse.json({
+      articles: redactForGuest(res.articles, isAuthed),
+      total: res.total,
+    });
   }
 
   if (category && category !== "all" && category !== "home") {
     const articles = getArticlesByCategory(category, limit, offset);
-    return NextResponse.json({ articles, total: articles.length });
+    return NextResponse.json({
+      articles: redactForGuest(articles, isAuthed),
+      total: articles.length,
+    });
   }
 
   const articles = getLatestArticles(limit, offset);
-  return NextResponse.json({ articles, total: articles.length });
+  return NextResponse.json({
+    articles: redactForGuest(articles, isAuthed),
+    total: articles.length,
+  });
 }
 
 export async function POST(request: Request) {
