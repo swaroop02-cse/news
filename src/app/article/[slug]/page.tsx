@@ -23,6 +23,7 @@ import { BRAND, CATEGORY_FALLBACK_IMAGES } from "@/lib/constants";
 import { formatFullDateTime, getCategoryName } from "@/lib/format";
 import { extractFullArticleFromUrl } from "@/lib/article-extractor";
 import { buildStructuredTollyleafArticle } from "@/lib/article-pipeline";
+import { ensureInitialNewsSync } from "@/lib/news-sync";
 import { getDb } from "@/lib/db";
 import { ArticleActions } from "@/components/ArticleActions";
 import { ArticleCard } from "@/components/ArticleCard";
@@ -83,7 +84,11 @@ export default async function ArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  let article = getArticleBySlug(slug);
+  if (!article) {
+    await ensureInitialNewsSync();
+    article = getArticleBySlug(slug);
+  }
   if (!article) {
     notFound();
   }

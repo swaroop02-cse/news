@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
-    await setSessionCookie(user.id, user.role);
+    await setSessionCookie(user.id, user.role, user.name, user.email);
     return NextResponse.json({
       ok: true,
       user: {

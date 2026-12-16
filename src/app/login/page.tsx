@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { BRAND } from "@/lib/constants";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -33,12 +31,9 @@ export default function LoginPage() {
       }
 
       const role = data.user?.role;
-      if (role === "admin" || role === "editor" || role === "reporter") {
-        router.push("/admin");
-      } else {
-        router.push("/profile");
-      }
-      router.refresh();
+      const target =
+        role === "admin" || role === "editor" || role === "reporter" ? "/admin" : "/profile";
+      window.location.assign(target);
     } catch {
       setError("Network error. Please try again.");
     } finally {

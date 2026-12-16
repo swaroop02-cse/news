@@ -251,8 +251,19 @@ export function getEditorsPicks(limit = 4): ArticleRecord[] {
 
 export function getArticleBySlug(slug: string): ArticleRecord | null {
   const db = getDb();
-  const row = db.prepare("SELECT * FROM articles WHERE slug = ?").get(slug) as ArticleRecord | undefined;
-  return toPlainOne(row);
+  const exact = db.prepare("SELECT * FROM articles WHERE slug = ?").get(slug) as
+    | ArticleRecord
+    | undefined;
+  if (exact) return toPlainOne(exact);
+
+  const prefix = slug.replace(/-[a-f0-9]{6}$/, "");
+  if (prefix && prefix.length >= 6) {
+    const byPrefix = db
+      .prepare("SELECT * FROM articles WHERE slug LIKE ? ORDER BY published_at DESC LIMIT 1")
+      .get(`${prefix}%`) as ArticleRecord | undefined;
+    if (byPrefix) return toPlainOne(byPrefix);
+  }
+  return null;
 }
 
 export function getRelatedArticles(categorySlug: string, excludeId: number, limit = 4): ArticleRecord[] {

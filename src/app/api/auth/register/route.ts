@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       .run(name, email, hashPassword(password), now);
 
     const userId = Number(result.lastInsertRowid);
-    await setSessionCookie(userId, "subscriber");
+    await setSessionCookie(userId, "subscriber", name, email);
 
     return NextResponse.json(
       { ok: true, user: { id: userId, name, email, role: "subscriber" } },
