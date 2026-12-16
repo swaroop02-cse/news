@@ -322,8 +322,13 @@ export function publishScheduledArticles(): number {
   return Number(result.changes || 0);
 }
 
-export async function syncAllNews(options?: { force?: boolean; sourceId?: number }): Promise<SyncSummary> {
+export async function syncAllNews(options?: {
+  force?: boolean;
+  sourceId?: number;
+  fast?: boolean;
+}): Promise<SyncSummary> {
   const force = options?.force ?? false;
+  const fast = options?.fast ?? false;
   const nowMs = Date.now();
 
   if (!force && syncInProgress) {
@@ -491,7 +496,9 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
           const rawSummary = stripHtml(
             item.contentSnippet || item.summary || item.content || item["content:encoded"] || ""
           );
-          const extracted = await extractFullArticleFromUrl(link);
+          const extracted = fast
+            ? { paragraphs: [], imageUrl: null, description: null }
+            : await extractFullArticleFromUrl(link);
 
           const summarySource =
             extracted.description && extracted.description.length > rawSummary.length
@@ -524,7 +531,7 @@ export async function syncAllNews(options?: { force?: boolean; sourceId?: number
             imageUrl = extracted.imageUrl;
             imageId = computeImageId(extracted.imageUrl);
           } else {
-            const entityImg = await findStrictEntityImage(title, db);
+            const entityImg = fast ? null : await findStrictEntityImage(title, db);
             if (entityImg) {
               imageUrl = entityImg.imageUrl;
               imageId = entityImg.imageId;
@@ -741,7 +748,18 @@ export async function ensureInitialNewsSync(): Promise<void> {
     cnt: number;
   };
   if (count.cnt === 0) {
-    await syncAllNews({ force: true });
+    if (process.env.VERCEL) {
+      // Fast cold-start sync on Vercel: sync top 6 core feeds with 5s cap so SSR never times out
+      const coreSources = db
+        .prepare("SELECT id FROM rss_sources WHERE is_active = 1 ORDER BY sync_interval_minutes ASC LIMIT 6")
+        .all() as Array<{ id: number }>;
+      await Promise.race([
+        Promise.all(coreSources.map((s) => syncAllNews({ force: true, sourceId: s.id, fast: true }))),
+        new Promise((resolve) => setTimeout(resolve, 6000)),
+      ]);
+    } else {
+      await syncAllNews({ force: true });
+    }
   } else {
     // Non-blocking background refresh if stale
     void syncAllNews({ force: false });

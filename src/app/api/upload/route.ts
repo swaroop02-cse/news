@@ -30,6 +30,13 @@ export async function POST(request: Request) {
 
     const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "jpg";
     const filename = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+
+    // On Vercel serverless (read-only filesystem), return a data URL
+    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      const dataUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+      return NextResponse.json({ ok: true, url: dataUrl });
+    }
+
     const uploadDir = path.join(process.cwd(), "public", "uploads");
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });

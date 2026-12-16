@@ -1,10 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { NAV_CATEGORIES } from "./constants";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const isServerlessReadOnly = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_DIR = isServerlessReadOnly
+  ? path.join(os.tmpdir(), "tollyleaf-data")
+  : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "tollyleaf.db");
 
 let dbInstance: DatabaseSync | null = null;
