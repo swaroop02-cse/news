@@ -34,6 +34,12 @@ export function getDb(): DatabaseSync {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
+    if (isServerlessReadOnly && !fs.existsSync(DB_PATH)) {
+      const bundledSeed = path.join(process.cwd(), "data", "tollyleaf.db");
+      if (fs.existsSync(bundledSeed)) {
+        fs.copyFileSync(bundledSeed, DB_PATH);
+      }
+    }
     dbInstance = new DatabaseSync(DB_PATH);
     dbInstance.exec("PRAGMA journal_mode = WAL;");
     dbInstance.exec("PRAGMA foreign_keys = ON;");

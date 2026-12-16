@@ -40,6 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local sqlite database & uploads
-/data/*.db*
+# local sqlite wal/shm & uploads
+/data/*.db-wal
+/data/*.db-shm
 /public/uploads/*

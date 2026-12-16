@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/**": ["./data/tollyleaf.db"],
+  },
   images: {
     unoptimized: true,
     remotePatterns: [
